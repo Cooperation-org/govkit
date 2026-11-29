@@ -35,6 +35,7 @@ env = environ.Env(
     LOGIN_NEXT_ALLOWED_HOSTS=(list, []),
     GOVKIT_OPEN_TASKS_CACHE_SECONDS=(int, 60),
     COHORT_NAV_SRC=(str, ""),
+    COHORT_HOME_URL=(str, ""),
     COHORT_VIDEO_SRC=(str, ""),
     COHORT_FRONT_DOOR=(str, ""),
     COHORT_IDEAS_URL=(str, ""),
@@ -114,6 +115,10 @@ CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 # The cohort's thin cross-app menu (a <cohort-nav> script the doorway serves);
 # empty (default) mounts nothing — self-hosted GovKit stays standalone.
 COHORT_NAV_SRC = env("COHORT_NAV_SRC")
+# Where the top bar's Home goes for everyone (HQ, once it exists). Empty sends
+# each person to their own team dash. Read by accounts/me, so changing it needs
+# no code change on any app that mounts the bar.
+COHORT_HOME_URL = env("COHORT_HOME_URL")
 
 # The video recorder the doorway ships (embed/video-recorder.js), used on the
 # profile page so a member can put a video on their wall card. Same reasoning

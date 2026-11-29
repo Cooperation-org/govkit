@@ -40,13 +40,33 @@ class _MembershipSummarySerializer(serializers.ModelSerializer):
     # Null when no accepted invite exists. Resolved from a per-request map in context
     # to avoid an N+1 across memberships.
     audience = serializers.SerializerMethodField()
+    # The team's own places, for the cohort top bar's menu: one source for every
+    # host, so a link does not vanish on a page that did not pass it.
+    calendar_url = serializers.CharField(source="org.calendar_url", read_only=True)
+    chat_url = serializers.CharField(source="org.chat_url", read_only=True)
+    website = serializers.CharField(source="org.website", read_only=True)
+    # A round is recorded, so the dash's invest page exists (same rule as the
+    # ventures directory card).
+    raising = serializers.SerializerMethodField()
 
     class Meta:
         model = Membership
-        fields = ["org_slug", "org_name", "role", "audience"]
+        fields = [
+            "org_slug",
+            "org_name",
+            "role",
+            "audience",
+            "calendar_url",
+            "chat_url",
+            "website",
+            "raising",
+        ]
 
     def get_audience(self, membership):
         return self.context.get("audience_by_org_id", {}).get(membership.org_id)
+
+    def get_raising(self, membership):
+        return membership.org_id in self.context.get("raising_org_ids", set())
 
 
 class MeView(APIView):
@@ -66,6 +86,14 @@ class MeView(APIView):
                 "org_id", "audience"
             )
         )
+        from django.conf import settings
+
+        from apps.captable.models import Round
+        from apps.orgs.context_processors import LAST_ORG_KEY
+
+        raising_org_ids = set(
+            Round.objects.filter(org__memberships__user=user).values_list("org_id", flat=True)
+        )
         return Response(
             {
                 "email": user.email,
@@ -82,8 +110,16 @@ class MeView(APIView):
                 "memberships": _MembershipSummarySerializer(
                     memberships,
                     many=True,
-                    context={"audience_by_org_id": audience_by_org_id},
+                    context={
+                        "audience_by_org_id": audience_by_org_id,
+                        "raising_org_ids": raising_org_ids,
+                    },
                 ).data,
+                # For the cohort top bar: where Home goes (empty = the team dash),
+                # which org runs the cohort, and the org last opened in GovKit.
+                "home_url": settings.COHORT_HOME_URL,
+                "accelerator_org_slug": settings.ACCELERATOR_ORG_SLUG,
+                "last_org": request.session.get(LAST_ORG_KEY, ""),
             }
         )
 

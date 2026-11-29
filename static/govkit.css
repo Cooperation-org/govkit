@@ -168,6 +168,84 @@ small { color: var(--gk-ink-2); }
 }
 .gk-usermenu-pop a:hover { background: var(--gk-neutral-soft); color: var(--gk-ink); text-decoration: none; }
 
+/* ---- GovKit's own sidebar: this org's pages, one accordion per group ---
+   Same item size, icon, hover and current treatment as the cohort top bar
+   (workers.vc static/embed/cohort-nav.js), so the two read as one system. */
+.gk-shell { display: flex; align-items: flex-start; }
+.gk-shell > .gk-main { flex: 1; min-width: 0; }
+.gk-side {
+  flex: 0 0 13rem;
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 0.75rem 0.5rem 1.5rem;
+  background: var(--gk-surface);
+  border-right: 1px solid var(--gk-border);
+  min-height: calc(100vh - 41px);
+  font-family: var(--gk-font-body);
+  font-size: 13.5px;
+}
+.gk-side-org {
+  padding: 0.25rem 0.625rem 0.5rem;
+  font-weight: 650;
+  color: var(--gk-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gk-side-grp { margin-top: 0.5rem; }
+.gk-side-grp > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--gk-radius);
+  color: var(--gk-ink-2);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  user-select: none;
+}
+.gk-side-grp > summary::-webkit-details-marker { display: none; }
+.gk-side-grp > summary::after { content: "\25B8"; font-size: 11px; transition: transform 0.15s; }
+.gk-side-grp[open] > summary::after { transform: rotate(90deg); }
+.gk-side-grp > summary:hover { background: var(--gk-neutral-soft); color: var(--gk-ink); }
+.gk-side-grp > summary:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 1px; }
+.gk-side-grp ul { list-style: none; margin: 0.125rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.gk-side-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--gk-radius);
+  color: var(--gk-ink-2);
+  line-height: 1.3;
+}
+.gk-icon { width: 14px; height: 14px; flex: 0 0 14px; fill: var(--gk-accent); opacity: 0.7; }
+.gk-side-item:hover { background: var(--gk-neutral-soft); color: var(--gk-ink); text-decoration: none; }
+.gk-side-item:hover .gk-icon { opacity: 1; }
+.gk-side-item[aria-current="page"] {
+  background: var(--gk-cat-0-soft);
+  color: var(--gk-accent-deep);
+  font-weight: 600;
+}
+.gk-side-item[aria-current="page"] .gk-icon { opacity: 1; }
+@media (max-width: 719px) {
+  .gk-shell { display: block; }
+  .gk-side {
+    position: static;
+    max-height: none;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--gk-border);
+  }
+}
+
 .gk-main {
   max-width: var(--gk-measure);
   margin: 0 auto;

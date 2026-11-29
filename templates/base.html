@@ -12,16 +12,11 @@
 <body>
 
 {% if cohort_nav_src %}
-
   <script src="{{ cohort_nav_src }}" defer></script>
-  <cohort-nav{% if current_org %} data-org="{{ current_org.slug }}"{% if current_org.calendar_url %} data-calendar-url="{{ current_org.calendar_url }}"{% endif %}{% if current_org.chat_url %} data-chat-url="{{ current_org.chat_url }}"{% endif %}{% if current_org.website %} data-site-url="{{ current_org.website }}"{% endif %}{% endif %}{% if accelerator_org_slug %} data-vc-org="{{ accelerator_org_slug }}"{% endif %} data-layout="side"{% if current_org %} data-org-name="{{ current_org.display_name }}"{% endif %} data-current="org"></cohort-nav>
-{% endif %}
-
+  <cohort-nav{% if current_org %} data-org="{{ current_org.slug }}" data-org-name="{{ current_org.display_name }}"{% if current_org.calendar_url %} data-calendar-url="{{ current_org.calendar_url }}"{% endif %}{% if current_org.chat_url %} data-chat-url="{{ current_org.chat_url }}"{% endif %}{% if current_org.website %} data-site-url="{{ current_org.website }}"{% endif %}{% endif %}{% if accelerator_org_slug %} data-vc-org="{{ accelerator_org_slug }}"{% endif %} data-current="org"></cohort-nav>
+{% else %}
 <header class="gk-header">
-  {% if not cohort_nav_src %}
-
   <a class="gk-brand" href="{% url 'orgs:landing' %}">
-
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
       <g stroke="var(--gk-ink-2)" stroke-width="1.6" stroke-linecap="round" fill="none">
         <path d="M12 22V9"/>
@@ -33,18 +28,6 @@
       <circle cx="17" cy="5" r="2.3" fill="var(--gk-cat-4)"/>
     </svg>
     GovKit</a>
-  {% endif %}
-  {% if current_org %}
-    <nav class="gk-tabs">
-      {% for tab in nav_tabs %}{% if not cohort_nav_src or not tab.in_side %}
-        <a class="gk-tab" href="{% url tab.url_name org_slug=current_org.slug %}"
-           {% if tab.active %}aria-current="page"{% endif %}>{{ tab.label }}</a>
-      {% endif %}{% endfor %}
-    </nav>
-    <span class="gk-org">{{ current_org.display_name }}</span>
-  {% endif %}
-  {% if not cohort_nav_src %}
-
   <span class="gk-user">
     {% if request.user.is_authenticated %}
       <details class="gk-usermenu">
@@ -59,8 +42,8 @@
       <a href="{% url 'accounts:login' %}">Sign in</a>
     {% endif %}
   </span>
-  {% endif %}
 </header>
+{% endif %}
 
 <script>
   (function () {
@@ -105,6 +88,24 @@
   })();
 
   (function () {
+    var side = document.querySelector(".gk-side");
+    var groups = document.querySelectorAll(".gk-side-grp");
+    if (!side || !groups.length) return;
+    groups.forEach(function (g) {
+      g.addEventListener("toggle", function () {
+        var open = {};
+        groups.forEach(function (x) { open[x.dataset.group] = x.open; });
+        fetch(side.dataset.layoutUrl, {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: {"Content-Type": "application/json", "X-Govkit-Embed": "1"},
+          body: JSON.stringify({layout: {open: open}})
+        }).catch(function () {});
+      });
+    });
+  })();
+
+  (function () {
     var menu = document.querySelector(".gk-usermenu");
     if (!menu) return;
     document.addEventListener("click", function (e) {
@@ -116,6 +117,22 @@
   })();
 </script>
 
+<div class="gk-shell">
+{% if current_org and nav_groups %}
+<nav class="gk-side" aria-label="{{ current_org.display_name }}" data-layout-url="{% url 'dash_layout' dashboard='nav' %}">
+  <div class="gk-side-org">{{ current_org.display_name }}</div>
+  {% for group in nav_groups %}
+  <details class="gk-side-grp" data-group="{{ group.key }}"{% if group.open %} open{% endif %}>
+    <summary>{{ group.heading }}</summary>
+    <ul>
+      {% for tab in group.items %}
+      <li><a class="gk-side-item" href="{% url tab.url_name org_slug=current_org.slug %}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.icon }}<span>{{ tab.label }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+</nav>
+{% endif %}
 <main class="gk-main">
   {% if messages %}
     <ul class="gk-messages">
@@ -124,6 +141,7 @@
   {% endif %}
   {% block content %}{% endblock %}
 </main>
+</div>
 
 <footer class="gk-footer">
   GovKit — an earned-governance toolkit. Work, reviewed by peers, becomes ownership you can trace.
