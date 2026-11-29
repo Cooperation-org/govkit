@@ -90,7 +90,15 @@
   (function () {
     var side = document.querySelector(".gk-side");
     var groups = document.querySelectorAll(".gk-side-grp");
-    if (!side || !groups.length) return;
+    if (!side) return;
+    var toggle = side.querySelector(".gk-side-toggle");
+    side.classList.add("gk-side-js");
+    toggle.addEventListener("click", function () {
+      var open = !side.classList.contains("gk-side-open");
+      side.classList.toggle("gk-side-open", open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    if (!groups.length) return;
     groups.forEach(function (g) {
       g.addEventListener("toggle", function () {
         var open = {};
@@ -120,7 +128,9 @@
 <div class="gk-shell">
 {% if current_org and nav_groups %}
 <nav class="gk-side" aria-label="{{ current_org.display_name }}" data-layout-url="{% url 'dash_layout' dashboard='nav' %}">
-  <div class="gk-side-org">{{ current_org.display_name }}</div>
+  <button type="button" class="gk-side-toggle" aria-expanded="false" aria-controls="gk-side-body"><span class="gk-side-org">{{ current_org.display_name }}</span>{% for group in nav_groups %}{% for tab in group.items %}{% if tab.active %}<span class="gk-side-here">{{ tab.label }}</span>{% endif %}{% endfor %}{% endfor %}</button>
+  <div class="gk-side-org gk-side-title">{{ current_org.display_name }}</div>
+  <div class="gk-side-body" id="gk-side-body">
   {% for group in nav_groups %}
   <details class="gk-side-grp" data-group="{{ group.key }}"{% if group.open %} open{% endif %}>
     <summary>{{ group.heading }}</summary>
@@ -131,6 +141,7 @@
     </ul>
   </details>
   {% endfor %}
+  </div>
 </nav>
 {% endif %}
 <main class="gk-main">

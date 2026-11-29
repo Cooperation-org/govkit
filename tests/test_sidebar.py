@@ -105,3 +105,17 @@ def test_me_carries_team_places_and_last_org(
     assert m["raising"] is False
     assert body["last_org"] == "side-me"
     assert body["home_url"] == "https://hq.example/"
+
+
+def test_phone_menu_button_names_org_and_page(
+    client, user_factory, org_factory, membership_factory
+):
+    user, org = user_factory(), org_factory(slug="side-p", display_name="Side P")
+    membership_factory(org=org, user=user)
+    side = _side(_page(client, user, org))
+    assert re.search(
+        r'<button type="button" class="gk-side-toggle" aria-expanded="false" '
+        r'aria-controls="gk-side-body"><span class="gk-side-org">Side P</span>'
+        r'<span class="gk-side-here">Pie</span></button>',
+        side,
+    )
