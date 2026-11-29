@@ -33,8 +33,16 @@ def test_admin_sees_every_group_in_order(client, user_factory, org_factory, memb
     membership_factory(org=org, user=user, role=MembershipRole.ADMIN)
     side = _side(_page(client, user, org))
     assert _labels(side) == [
-        "Pie", "Drops", "Cap table", "Votes", "Committee",
-        "Members", "Your page", "Access", "Task sources", "Import / export",
+        "Pie",
+        "Drops",
+        "Cap table",
+        "Votes",
+        "Committee",
+        "Members",
+        "Your page",
+        "Access",
+        "Task sources",
+        "Import / export",
     ]
     assert re.findall(r"<summary>([^<]+)</summary>", side) == ["Ownership", "Team", "Data"]
 
@@ -59,9 +67,7 @@ def test_current_page_marked_and_its_group_open(
     assert re.search(r'data-group="data">', side)
 
 
-def test_fold_choice_is_kept_on_the_account(
-    client, user_factory, org_factory, membership_factory
-):
+def test_fold_choice_is_kept_on_the_account(client, user_factory, org_factory, membership_factory):
     user, org = user_factory(), org_factory(slug="side-f")
     membership_factory(org=org, user=user, role=MembershipRole.ADMIN)
     client.force_login(user)
