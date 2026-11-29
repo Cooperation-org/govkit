@@ -87,7 +87,7 @@
     });
   })();
 
-  (function () {
+  document.addEventListener("DOMContentLoaded", function () {
     var side = document.querySelector(".gk-side");
     var groups = document.querySelectorAll(".gk-side-grp");
     if (!side) return;
@@ -111,7 +111,7 @@
         }).catch(function () {});
       });
     });
-  })();
+  });
 
   (function () {
     var menu = document.querySelector(".gk-usermenu");
