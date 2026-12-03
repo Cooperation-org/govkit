@@ -37,12 +37,8 @@ fair market value of the Company set by an independent appraiser the Company and
 the SAFE holders agree on. If they do not agree within 30 days, each names one appraiser and those two name a
 third, whose value controls. The Company pays the appraisers.
 
-**5. Payment before formation.** The Investor may pay the Purchase Amount before the Company is formed as a
-Delaware corporation. Until then, [Name of the person or entity receiving payment] holds the Purchase Amount
-for the Company and may spend it on work for the Company, including software development. When the Company
-is formed, (a) it accepts this letter and the SAFE, and (b) every person or company that wrote the Company's
-software signs an assignment of it to the Company. If the Company is not formed by [Formation Deadline], the
-Investor may require [Name of the person or entity receiving payment] to repay the Purchase Amount.
+**5. Payment before formation.** The Investor may pay the Purchase Amount before the Company is formed, and
+it may be spent on work for the Company.
 
 **6. No other changes.** Except as stated in this letter, the SAFE is unchanged. If this letter and the
 SAFE conflict, this letter controls.
