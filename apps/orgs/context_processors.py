@@ -69,7 +69,7 @@ def nav(request):
     tabs = [
         tab(label, url_name, namespace == ns, "own", icon_name)
         for label, url_name, ns, icon_name in (
-            ("Founders Pool", "pie:index", "pie", "chart-pie"),
+            ("Pie", "pie:index", "pie", "chart-pie"),
             ("Drops", "drops:index", "drops", "droplet"),
             ("Cap table", "captable:index", "captable", "table"),
             ("Votes", "votes:index", "votes", "check-to-slot"),

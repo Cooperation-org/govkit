@@ -33,7 +33,7 @@ def test_admin_sees_every_group_in_order(client, user_factory, org_factory, memb
     membership_factory(org=org, user=user, role=MembershipRole.ADMIN)
     side = _side(_page(client, user, org))
     assert _labels(side) == [
-        "Founders Pool",
+        "Pie",
         "Drops",
         "Cap table",
         "Votes",
@@ -116,6 +116,6 @@ def test_phone_menu_button_names_org_and_page(
     assert re.search(
         r'<button type="button" class="gk-side-toggle" aria-expanded="false" '
         r'aria-controls="gk-side-body"><span class="gk-side-org">Side P</span>'
-        r'<span class="gk-side-here">Founders Pool</span></button>',
+        r'<span class="gk-side-here">Pie</span></button>',
         side,
     )
