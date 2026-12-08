@@ -161,10 +161,10 @@ def test_default_hours_do_not_displace_reported_hours(
     assert services.compute_line_value(m, [reported, silent], cfg) == Decimal("200.00")
 
 
-def test_default_hours_can_be_turned_off(
+def test_no_default_hours_still_credits_one_hour(
     org_factory, user_factory, membership_factory, source_factory, task_factory
 ):
-    """Null means no floor — an org that wants only reported time drops zero."""
+    """Never zero: a config with no default hours still credits one hour per task."""
     org = org_factory()
     org.default_hourly_rate = Decimal("50.00")
     org.save()
@@ -174,18 +174,21 @@ def test_default_hours_can_be_turned_off(
     cfg.default_task_hours = None
     cfg.save()
     t = task_factory(org, src, assignee=m)
-    assert services.compute_line_value(m, [t], cfg) == Decimal("0.00")
+    assert services.compute_line_value(m, [t], cfg) == Decimal("50.00")
 
 
-def test_missing_rate_and_missing_value_contribute_zero(
+def test_missing_rate_falls_back_to_50(
     org_factory, user_factory, membership_factory, source_factory, task_factory
 ):
-    org = org_factory()  # no default rate
+    """Never zero: no member rate and no org rate means $50/hr."""
+    org = org_factory()
+    org.default_hourly_rate = None
+    org.save()
     m = membership_factory(org, user_factory())
     src = source_factory(org)
     cfg = _config(org, ValuationMode.HOURS_RATE)
-    t = task_factory(org, src, assignee=m, hours=Decimal("10"))  # no rate -> 0
-    assert services.compute_line_value(m, [t], cfg) == Decimal("0.00")
+    t = task_factory(org, src, assignee=m, hours=Decimal("10"))
+    assert services.compute_line_value(m, [t], cfg) == Decimal("500.00")
 
 
 # ----------------------------------------------------------------- open / lifecycle

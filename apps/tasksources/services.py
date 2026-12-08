@@ -32,7 +32,7 @@ from typing import Optional
 from django.db import transaction
 from django.utils import timezone
 
-from apps.orgs.models import Membership, Org, ValuationMode
+from apps.orgs.models import FALLBACK_TASK_HOURS, Membership, Org, ValuationMode
 
 from .adapters import TaskDTO, get_adapter
 from .models import TaskSourceConfig, TrackedTask
@@ -177,9 +177,7 @@ def _valuation_fields(dto: TaskDTO, mode: str, source: TaskSourceConfig) -> dict
             "cash": None,
         }
     # hours_rate (default): earned value derives from hours x member rate at drop time.
-    hours = dto.hours
-    if hours is None:
-        hours = source.org.valuation_config.default_task_hours
+    hours = dto.hours or source.org.valuation_config.default_task_hours or FALLBACK_TASK_HOURS
     return {
         "claimed_value": None,
         "hours": hours,

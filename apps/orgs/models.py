@@ -22,6 +22,10 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+# Never zero: the last-resort rate and hours when nothing else is set.
+FALLBACK_HOURLY_RATE = Decimal("50.00")
+FALLBACK_TASK_HOURS = Decimal("1.00")
+
 
 # --- Choice vocabularies (shared across apps) ---
 class ValuationMode(models.TextChoices):
@@ -143,7 +147,7 @@ class Org(models.Model):
     unit_name = models.CharField(max_length=32, default="points")
     # Optional org-wide default rate; a Membership may override per person.
     default_hourly_rate = models.DecimalField(
-        max_digits=12, decimal_places=2, null=True, blank=True
+        max_digits=12, decimal_places=2, null=True, blank=True, default=Decimal("50.00")
     )
     # Set when the org starts the genesis curriculum. This, not the presence of
     # rows, is what makes an org "on the path" (apps.orgs.genesis).
@@ -502,8 +506,11 @@ class Membership(models.Model):
 
     @property
     def effective_rate(self):
-        """Per-member rate if set, else the org default (may be None)."""
-        return self.hourly_rate if self.hourly_rate is not None else self.org.default_hourly_rate
+        """Per-member rate if set, else the org default, else FALLBACK_HOURLY_RATE.
+
+        Never zero: work done is always worth something.
+        """
+        return self.hourly_rate or self.org.default_hourly_rate or FALLBACK_HOURLY_RATE
 
 
 def new_invite_code() -> str:
