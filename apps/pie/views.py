@@ -43,6 +43,12 @@ N_LEAF_COLORS = 6
 PIE_CX = 50.0
 PIE_CY = 50.0
 PIE_R = 48.0
+# Wedges narrower than this carry their label outside, on a pointer line.
+PIE_INSIDE_MIN_SWEEP = 30.0
+PIE_OUT = 10.0
+PIE_LABEL_GAP = 12.0
+# Slices smaller than this are named only in the table and on hover.
+PIE_LABEL_MIN_PCT = 2
 
 
 def _cat_for(index):
@@ -59,7 +65,7 @@ def _wedges(items):
     Turn (label, pct, leaf-class index[, short label]) items into circular wedges (SVG
     path data), one per item with a positive share. A lone ~100% item gets
     is_full_circle instead of a path (a wedge whose two edges coincide would not
-    render). Every wedge gets show_label and a label point (label_x, label_y); the short
+    render). Every wedge of PIE_LABEL_MIN_PCT or more gets show_label and a label point (label_x, label_y); the short
     label defaults to the first word of the label.
     """
     segments = []
@@ -87,19 +93,40 @@ def _wedges(items):
         if seg["is_full_circle"]:
             seg["label_x"], seg["label_y"] = PIE_CX, PIE_CY
         else:
-            # A wedge too thin to hold its label gets it just outside the rim.
-            outside = sweep < 30.0
-            r = PIE_R + 4.0 if outside else PIE_R * 0.62
-            x, y = _pie_point(angle + sweep / 2.0, r)
+            # A wedge too thin to hold its label gets it outside, placed by _spread_outside.
+            mid = angle + sweep / 2.0
+            if sweep < PIE_INSIDE_MIN_SWEEP:
+                seg["outside_mid"] = mid
+            x, y = _pie_point(mid, PIE_R * 0.62)
             seg["label_x"], seg["label_y"] = round(x, 3), round(y, 3)
-            if outside:
-                seg["label_anchor"] = "start" if x >= PIE_CX else "end"
         seg["short_label"] = short[0] if short else (str(label).split() or [""])[0]
         segments.append(seg)
         angle += sweep
     for seg in segments:
-        seg["show_label"] = True
+        seg["show_label"] = seg["share_pct"] >= PIE_LABEL_MIN_PCT
+    _spread_outside([s for s in segments if s["show_label"] and "outside_mid" in s])
     return segments
+
+
+def _spread_outside(segs):
+    """Outside labels sit in a column left or right of the pie, at least PIE_LABEL_GAP
+    apart vertically, each joined to the middle of its wedge's rim by a pointer line."""
+    for right in (True, False):
+        side = []
+        for seg in segs:
+            rx, ry = _pie_point(seg["outside_mid"], PIE_R + 0.5)
+            if (rx >= PIE_CX) == right:
+                side.append((ry, rx, seg))
+        side.sort(key=lambda t: t[0])
+        y_prev = None
+        for ry, rx, seg in side:
+            y = ry if y_prev is None else max(ry, y_prev + PIE_LABEL_GAP)
+            y_prev = y
+            x = PIE_CX + (PIE_R + PIE_OUT) * (1 if right else -1)
+            seg["label_x"], seg["label_y"] = round(x, 3), round(y, 3)
+            seg["label_anchor"] = "start" if right else "end"
+            elbow = x - 1.5 if right else x + 1.5
+            seg["line"] = [round(v, 3) for v in (rx, ry, elbow, y - 1.5)]
 
 
 def _svg_segments(pie):

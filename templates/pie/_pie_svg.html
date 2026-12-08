@@ -1,5 +1,5 @@
 
-<svg class="gk-pie-svg" viewBox="{% if segments.0.show_label %}-26 -10 152 120{% else %}0 0 100 100{% endif %}"
+<svg class="gk-pie-svg" viewBox="{% if segments %}-50 -22 200 150{% else %}0 0 100 100{% endif %}"
      role="img" aria-label="Pie chart of member shares">
   {% for seg in segments %}
     {% if seg.is_full_circle %}
@@ -14,6 +14,7 @@
   {% endfor %}
   {% for seg in segments %}
     {% if seg.show_label %}
+      {% if seg.line %}<line class="gk-pie-pointer" x1="{{ seg.line.0 }}" y1="{{ seg.line.1 }}" x2="{{ seg.line.2 }}" y2="{{ seg.line.3 }}"/>{% endif %}
       <text class="gk-pie-label" x="{{ seg.label_x }}" y="{{ seg.label_y }}" text-anchor="{{ seg.label_anchor }}">
         <tspan x="{{ seg.label_x }}" dy="-0.2em">{{ seg.short_label }}</tspan>
         <tspan x="{{ seg.label_x }}" dy="1.15em">{{ seg.share_pct }}%</tspan>
