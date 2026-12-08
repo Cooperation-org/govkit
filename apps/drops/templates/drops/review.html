@@ -38,6 +38,20 @@
       <tbody>
         {% for line in lines %}
           {% include "drops/_line_row.html" %}
+          <tr class="gk-line-tasks">
+            <td colspan="6">
+              <ul class="gk-missing">
+                {% for task in line.tasks.all %}
+                  <li>
+                    {% if task.external_url %}<a href="{{ task.external_url }}">{{ task.subject|default:task.external_id }}</a>
+                    {% else %}{{ task.subject|default:task.external_id }}{% endif %}
+                    {% if task.hours %}— {{ task.hours|floatformat:"-2" }}h{% endif %}{% if task.claimed_value %}— {{ task.claimed_value }}{% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+              {% if line.membership.effective_rate %}<span class="gk-muted">at {{ line.membership.effective_rate|floatformat:"-2" }}/h</span>{% endif %}
+            </td>
+          </tr>
         {% empty %}
           <tr><td colspan="6" class="gk-muted">No lines in this run.</td></tr>
         {% endfor %}

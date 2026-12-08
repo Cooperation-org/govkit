@@ -228,7 +228,9 @@ def review_queue(run) -> dict:
     (the actionable failure mode — under-claiming — surfaced prominently). Read-only.
     """
     lines = list(
-        run.lines.select_related("membership", "membership__user").prefetch_related("tasks")
+        run.lines.select_related(
+            "membership", "membership__user", "membership__org"
+        ).prefetch_related("tasks")
     )
     missing = []
     for line in lines:
