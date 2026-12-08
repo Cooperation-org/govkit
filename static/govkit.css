@@ -494,6 +494,20 @@ rect.gk-cat-5, path.gk-cat-5, circle.gk-cat-5 { fill: var(--gk-cat-5); }
   margin: 0.75rem auto;
   display: block;
 }
+.gk-pie-svg:has(.gk-pie-label) { width: 24rem; max-width: 92vw; }
+.gk-pie-label {
+  font-size: 5px;
+  font-weight: 600;
+  fill: #fff;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.6;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.gk-pie-label[text-anchor="start"], .gk-pie-label[text-anchor="end"] {
+  fill: var(--gk-ink);
+  stroke: none;
+}
 .gk-pie-svg path, .gk-pie-svg circle {
   stroke: var(--gk-surface);
   stroke-width: 1;

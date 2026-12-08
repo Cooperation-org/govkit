@@ -43,22 +43,25 @@ N_LEAF_COLORS = 6
 PIE_CX = 50.0
 PIE_CY = 50.0
 PIE_R = 48.0
+# Below this many slices, each wedge carries its name and percentage on the pie itself.
+PIE_LABEL_MAX = 5
 
 
 def _cat_for(index):
     return index % N_LEAF_COLORS
 
 
-def _pie_point(angle_deg):
+def _pie_point(angle_deg, r=PIE_R):
     rad = math.radians(angle_deg - 90.0)  # 0° = 12 o'clock
-    return (PIE_CX + PIE_R * math.cos(rad), PIE_CY + PIE_R * math.sin(rad))
+    return (PIE_CX + r * math.cos(rad), PIE_CY + r * math.sin(rad))
 
 
 def _wedges(items):
     """
     Turn (label, pct, leaf-class index) items into circular wedges (SVG path data), one
     per item with a positive share. A lone ~100% item gets is_full_circle instead of a
-    path (a wedge whose two edges coincide would not render).
+    path (a wedge whose two edges coincide would not render). With PIE_LABEL_MAX or fewer
+    wedges, each gets show_label and a label point (label_x, label_y) inside it.
     """
     segments = []
     angle = 0.0
@@ -81,8 +84,23 @@ def _wedges(items):
                 f"M {PIE_CX:.3f} {PIE_CY:.3f} L {x1:.3f} {y1:.3f} "
                 f"A {PIE_R:.3f} {PIE_R:.3f} 0 {large} 1 {x2:.3f} {y2:.3f} Z"
             )
+        seg["label_anchor"] = "middle"
+        if seg["is_full_circle"]:
+            seg["label_x"], seg["label_y"] = PIE_CX, PIE_CY
+        else:
+            # A wedge too thin to hold its label gets it just outside the rim.
+            outside = sweep < 30.0
+            r = PIE_R + 4.0 if outside else PIE_R * 0.62
+            x, y = _pie_point(angle + sweep / 2.0, r)
+            seg["label_x"], seg["label_y"] = round(x, 3), round(y, 3)
+            if outside:
+                seg["label_anchor"] = "start" if x >= PIE_CX else "end"
+        seg["short_label"] = (str(label).split() or [""])[0]
         segments.append(seg)
         angle += sweep
+    show = len(segments) <= PIE_LABEL_MAX
+    for seg in segments:
+        seg["show_label"] = show
     return segments
 
 
