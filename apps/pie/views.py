@@ -43,8 +43,6 @@ N_LEAF_COLORS = 6
 PIE_CX = 50.0
 PIE_CY = 50.0
 PIE_R = 48.0
-# Below this many slices, each wedge carries its name and percentage on the pie itself.
-PIE_LABEL_MAX = 5
 
 
 def _cat_for(index):
@@ -58,14 +56,15 @@ def _pie_point(angle_deg, r=PIE_R):
 
 def _wedges(items):
     """
-    Turn (label, pct, leaf-class index) items into circular wedges (SVG path data), one
-    per item with a positive share. A lone ~100% item gets is_full_circle instead of a
-    path (a wedge whose two edges coincide would not render). With PIE_LABEL_MAX or fewer
-    wedges, each gets show_label and a label point (label_x, label_y) inside it.
+    Turn (label, pct, leaf-class index[, short label]) items into circular wedges (SVG
+    path data), one per item with a positive share. A lone ~100% item gets
+    is_full_circle instead of a path (a wedge whose two edges coincide would not
+    render). Every wedge gets show_label and a label point (label_x, label_y); the short
+    label defaults to the first word of the label.
     """
     segments = []
     angle = 0.0
-    for label, pct, cat in items:
+    for label, pct, cat, *short in items:
         if pct <= 0:
             continue
         sweep = float(pct) * 3.6
@@ -95,12 +94,11 @@ def _wedges(items):
             seg["label_x"], seg["label_y"] = round(x, 3), round(y, 3)
             if outside:
                 seg["label_anchor"] = "start" if x >= PIE_CX else "end"
-        seg["short_label"] = (str(label).split() or [""])[0]
+        seg["short_label"] = short[0] if short else (str(label).split() or [""])[0]
         segments.append(seg)
         angle += sweep
-    show = len(segments) <= PIE_LABEL_MAX
     for seg in segments:
-        seg["show_label"] = show
+        seg["show_label"] = True
     return segments
 
 
@@ -112,6 +110,7 @@ def _svg_segments(pie):
 POOL_KINDS = (captable.KIND_FOUNDER, captable.KIND_SPONSOR, captable.KIND_POOL_UNEARNED)
 VIEW_GOVERNANCE = "governance"
 VIEW_EQUITY = "equity"
+INVESTOR_POOL_LABEL = "Investor Pool"
 RECENT_RUNS = 5
 
 
@@ -125,7 +124,15 @@ def _equity(org):
         "pool_rows": [r for r in rows if r["line"].kind in POOL_KINDS],
         "investor_rows": [r for r in rows if r["line"].kind not in POOL_KINDS],
         "pool_only": table.scope == captable.Scope.POOL_ONLY,
-        "segments": _wedges((r["line"].label, r["line"].pct_display, r["cat"]) for r in rows),
+        "segments": _wedges(
+            (
+                r["line"].label,
+                r["line"].pct_display,
+                r["cat"],
+                INVESTOR_POOL_LABEL if r["line"].kind == captable.KIND_UNSOLD else r["line"].label.split()[0],
+            )
+            for r in rows
+        ),
     }
 
 

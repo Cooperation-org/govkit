@@ -351,7 +351,7 @@ def test_pie_page_defaults_to_governance(
     client.force_login(worker.user)
     body = client.get(f"/o/{org.slug}/pie/").content.decode()
     assert 'href="?view=governance" aria-current="page"' in body
-    assert "Investor side" not in body and "Angel Co" not in body
+    assert "Investor Pool" not in body and "Angel Co" not in body
     # The pie comes before the drop history, which comes before the explanation.
     assert body.index("gk-pie-svg") < body.index("Drop history") < body.index("gk-about")
     assert f"/o/{org.slug}/drops/{run.pk}/" in body
@@ -369,7 +369,7 @@ def test_pie_page_equity_view_is_the_whole_company(
     assert resp.status_code == 200
     body = resp.content.decode()
     assert 'href="?view=equity" aria-current="page"' in body
-    assert "Founders pool" in body and "Investor side" in body
+    assert "Founders Pool" in body and "Investor Pool" in body
     assert "Angel Co" in body and "10.00%" in body  # 100,000 / 1,000,000 post-money
     assert "Not yet sold" in body and "35.00%" in body  # 45 - 10
     assert "33.00%" in body  # 600 of 1,000 x 55% pool
@@ -389,7 +389,7 @@ def test_pie_page_equity_view_pool_only_scope(
     captable.set_settings(org, scope="POOL_ONLY")
     client.force_login(worker.user)
     body = client.get(f"/o/{org.slug}/pie/?view=equity").content.decode()
-    assert "Investor side" not in body and "Angel Co" not in body
+    assert "Investor Pool" not in body and "Angel Co" not in body
     assert "Held outside this record" in body and "45.00%" in body
 
 
@@ -400,5 +400,5 @@ def test_pie_page_equity_view_with_no_cap_table(
     m = membership_factory(org, user_factory())
     client.force_login(m.user)
     body = client.get(f"/o/{org.slug}/pie/?view=equity").content.decode()
-    assert "Founders pool" in body and "Not yet sold" in body
+    assert "Founders Pool" in body and "Not yet sold" in body
     assert "No runs yet." in body
