@@ -97,7 +97,7 @@ def _wedges(items):
             mid = angle + sweep / 2.0
             if sweep < PIE_INSIDE_MIN_SWEEP:
                 seg["outside_mid"] = mid
-            x, y = _pie_point(mid, PIE_R * 0.62)
+            x, y = _pie_point(mid, PIE_R * (0.5 if sweep > 90.0 else 0.62))
             seg["label_x"], seg["label_y"] = round(x, 3), round(y, 3)
         seg["short_label"] = short[0] if short else (str(label).split() or [""])[0]
         segments.append(seg)
