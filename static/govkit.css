@@ -494,7 +494,7 @@ rect.gk-cat-5, path.gk-cat-5, circle.gk-cat-5 { fill: var(--gk-cat-5); }
   margin: 0.75rem auto;
   display: block;
 }
-.gk-pie-svg:has(.gk-pie-label) { width: 34rem; max-width: 96vw; }
+.gk-pie-svg:has(.gk-pie-label) { width: 100%; max-width: 48rem; }
 .gk-pie-label {
   font-size: 5px;
   font-weight: 600;
