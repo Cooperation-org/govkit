@@ -7,6 +7,7 @@ is under /o/<org_slug>/), which also enforces membership.
 """
 
 import math
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -129,9 +130,24 @@ def _spread_outside(segs):
             seg["line"] = [round(v, 3) for v in (rx, ry, elbow, y - 1.5)]
 
 
+def _vote_pcts(pie):
+    """Each member's share of the vote: their pie share among members only. A sponsor
+    holds equity but did no tasks, so it has no vote and gets None."""
+    members = sum((s.share for s in pie.slices if not s.is_sponsor), Decimal(0))
+    return [
+        None if s.is_sponsor or not members else (s.share * 100 / members).quantize(Decimal("0.01"))
+        for s in pie.slices
+    ]
+
+
 def _svg_segments(pie):
-    """The governance pie as wedges: one per member or sponsor slice, in ledger order."""
-    return _wedges((s.member_label, s.share_pct, _cat_for(i)) for i, s in enumerate(pie.slices))
+    """The governance pie as wedges: one per member, sized by vote; sponsors left out."""
+    votes = _vote_pcts(pie)
+    return _wedges(
+        (s.member_label, votes[i], _cat_for(i))
+        for i, s in enumerate(pie.slices)
+        if votes[i] is not None
+    )
 
 
 POOL_KINDS = (captable.KIND_FOUNDER, captable.KIND_SPONSOR, captable.KIND_POOL_UNEARNED)
@@ -165,7 +181,8 @@ def _equity(org):
 
 def _rows_with_cat(pie):
     """Pair each slice with its stable leaf class so the table swatches match the bar."""
-    return [{"slice": s, "cat": _cat_for(i)} for i, s in enumerate(pie.slices)]
+    votes = _vote_pcts(pie)
+    return [{"slice": s, "cat": _cat_for(i), "vote_pct": votes[i]} for i, s in enumerate(pie.slices)]
 
 
 def _is_pie_admin(request) -> bool:

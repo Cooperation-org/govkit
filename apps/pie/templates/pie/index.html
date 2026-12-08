@@ -27,6 +27,7 @@
               <th>Role</th>
               <th class="gk-num">Issued ({{ pie.unit_name }})</th>
               <th class="gk-num">Share</th>
+              <th class="gk-num">Vote</th>
               <th>&nbsp;</th>
             </tr>
           </thead>
@@ -43,6 +44,7 @@
                   <td class="gk-muted">{{ s.role }}</td>
                   <td class="gk-num">{{ s.issued_total }}</td>
                   <td class="gk-num">{{ s.share_pct }}%</td>
+                  <td class="gk-num">{% if row.vote_pct is not None %}{{ row.vote_pct }}%{% else %}<span class="gk-muted">none</span>{% endif %}</td>
                   <td>
                     <div class="gk-rowbar-track">
                       <div class="gk-rowbar gk-cat-{{ row.cat }}" style="width: {{ s.share_pct }}%"></div>
@@ -50,7 +52,7 @@
                   </td>
                 </tr>
                 <tr>
-                  <td colspan="5">
+                  <td colspan="6">
                     {% if s.lines or s.opening_balances or s.stakes or can_set_starting %}
                       <details class="gk-trace">
                         <summary>Trace {{ s.member_label }}'s {{ s.issued_total }} {{ pie.unit_name }}</summary>
