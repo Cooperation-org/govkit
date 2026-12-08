@@ -88,7 +88,7 @@
   {% else %}
     <p class="gk-placeholder">Unit: {{ current_org.unit_name }} &middot; {{ member_count }} member(s).</p>
     <div class="gk-card">
-      <p>Use the tabs above: <strong>Drops</strong> (earnings engine), <strong>Pie</strong>
+      <p>Use the tabs above: <strong>Drops</strong> (earnings engine), <strong>Founders Pool</strong>
         (shares), <strong>Votes</strong>, <strong>Committee</strong> (sortition).</p>
     </div>
     {% if request.membership.role == 'admin' or request.user.is_superuser %}
@@ -105,7 +105,7 @@
 
   {% if pie %}
     <div class="gk-card">
-      <h2><a href="{% url 'pie:index' org_slug=current_org.slug %}">Pie</a></h2>
+      <h2><a href="{% url 'pie:index' org_slug=current_org.slug %}">Founders Pool</a></h2>
       <p class="gk-muted">
         Live shares of <strong>{{ pie.total }} {{ pie.unit_name }}</strong> of issued equity
         across {{ pie.member_count }} member{{ pie.member_count|pluralize }}.

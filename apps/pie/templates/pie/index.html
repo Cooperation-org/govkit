@@ -8,7 +8,7 @@
       <a href="{% url 'pie:standing' org_slug=current_org.slug %}">My standing &rarr;</a>
     {% endif %}
   </div>
-  <nav class="gk-tabs gk-view-switch" aria-label="Pie view">
+  <nav class="gk-tabs gk-view-switch" aria-label="Founders Pool view">
     <a class="gk-tab" href="?view=governance"{% if view == "governance" %} aria-current="page"{% endif %}>Governance</a>
     <a class="gk-tab" href="?view=equity"{% if view == "equity" %} aria-current="page"{% endif %}>Equity</a>
   </nav>
