@@ -48,8 +48,11 @@ PIE_R = 48.0
 PIE_INSIDE_MIN_SWEEP = 30.0
 PIE_OUT = 10.0
 PIE_LABEL_GAP = 12.0
+# viewBox top and the default height; the frame grows down to fit the lowest label.
+PIE_VIEW_TOP = -16.0
+PIE_VIEW_H = 132.0
 # Slices smaller than this are named only in the table and on hover.
-PIE_LABEL_MIN_PCT = 2
+PIE_LABEL_MIN_PCT = 0
 
 
 def _cat_for(index):
@@ -104,8 +107,12 @@ def _wedges(items):
         segments.append(seg)
         angle += sweep
     for seg in segments:
-        seg["show_label"] = seg["share_pct"] >= PIE_LABEL_MIN_PCT
+        seg["show_label"] = seg["share_pct"] > PIE_LABEL_MIN_PCT
     _spread_outside([s for s in segments if s["show_label"] and "outside_mid" in s])
+    lowest = max((s["label_y"] for s in segments if s["show_label"]), default=0.0)
+    view_h = max(PIE_VIEW_H, lowest + 12.0 - PIE_VIEW_TOP)
+    for seg in segments:
+        seg["view_box"] = f"-40 {PIE_VIEW_TOP:g} 180 {view_h:g}"
     return segments
 
 
@@ -119,10 +126,10 @@ def _spread_outside(segs):
             if (rx >= PIE_CX) == right:
                 side.append((ry, rx, seg))
         side.sort(key=lambda t: t[0])
-        y_prev = None
-        for ry, rx, seg in side:
-            y = ry if y_prev is None else max(ry, y_prev + PIE_LABEL_GAP)
-            y_prev = y
+        ys = []
+        for ry, _, _ in side:
+            ys.append(ry if not ys else max(ry, ys[-1] + PIE_LABEL_GAP))
+        for (ry, rx, seg), y in zip(side, ys):
             x = PIE_CX + (PIE_R + PIE_OUT) * (1 if right else -1)
             seg["label_x"], seg["label_y"] = round(x, 3), round(y, 3)
             seg["label_anchor"] = "start" if right else "end"
