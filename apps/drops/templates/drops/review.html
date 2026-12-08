@@ -26,30 +26,6 @@
     </ul>
   </div>
 
-  {% if not run.is_approved %}
-    <div class="gk-card gk-queue">
-      <h2>Tasks missing a value ({{ missing_value_tasks|length }})</h2>
-      <p class="gk-muted">
-        Under-claiming is the real failure mode. These done tasks carry no value yet —
-        correct them by adjusting the member's line below (with a reason).
-      </p>
-      {% if missing_value_tasks %}
-        <ul class="gk-missing">
-          {% for task in missing_value_tasks %}
-            <li>
-              {% if task.external_url %}<a href="{{ task.external_url }}">{{ task.external_id }}</a>
-              {% else %}{{ task.external_id }}{% endif %}
-              — {{ task.subject|default:"(no subject)" }}
-              {% if task.assignee %}(&rarr; {{ task.assignee.user.get_short_name }}){% endif %}
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <p class="gk-muted">None — every task in this run has a value.</p>
-      {% endif %}
-    </div>
-  {% endif %}
-
   <div class="gk-card">
     <h2>Lines by member</h2>
     <table class="gk-table gk-lines">

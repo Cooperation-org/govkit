@@ -447,6 +447,18 @@ def test_sync_hours_rate_mode_sets_hours(taiga_source, user_factory, membership_
     assert task.claimed_value is None
 
 
+def test_sync_hours_rate_mode_defaults_hours(taiga_source, user_factory, membership_factory):
+    """A done task with no hours gets the org's default hours, so it is never missing."""
+    src = taiga_source(mode=ValuationMode.HOURS_RATE, hours_field="points")
+    _member(src.org, user_factory, membership_factory, taiga_user_id=9)
+    stories = [_story(101, DONE, assigned_to=9, username="alpha")]
+    with mock_taiga(_base_routes(stories)):
+        services.sync_source(src)
+    task = TrackedTask.objects.get(external_id="101")
+    assert task.hours == src.org.valuation_config.default_task_hours == Decimal("1.00")
+    assert task.is_missing_value is False
+
+
 # --- missing-value queue --------------------------------------------------------------
 
 

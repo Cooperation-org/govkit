@@ -165,7 +165,11 @@ class SyncResult:
 
 
 def _valuation_fields(dto: TaskDTO, mode: str, source: TaskSourceConfig) -> dict:
-    """Compute the persisted value/hours/cash for a task under the active valuation mode."""
+    """Compute the persisted value/hours/cash for a task under the active valuation mode.
+
+    In hours_rate mode a task with no hours gets the org's default_task_hours, stored on
+    the task, so every done task carries a value and none is left "missing".
+    """
     if mode == ValuationMode.DIRECT_VALUE:
         return {
             "claimed_value": parse_direct_value(dto.tags, source.value_tag_pattern),
@@ -173,9 +177,12 @@ def _valuation_fields(dto: TaskDTO, mode: str, source: TaskSourceConfig) -> dict
             "cash": None,
         }
     # hours_rate (default): earned value derives from hours x member rate at drop time.
+    hours = dto.hours
+    if hours is None:
+        hours = source.org.valuation_config.default_task_hours
     return {
         "claimed_value": None,
-        "hours": dto.hours,
+        "hours": hours,
         "cash": dto.cash,
     }
 
