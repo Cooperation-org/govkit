@@ -25,7 +25,7 @@ def test_member_sees_ownership_only(client, user_factory, org_factory, membershi
     user, org = user_factory(), org_factory(slug="side-m")
     membership_factory(org=org, user=user)
     side = _side(_page(client, user, org))
-    assert _labels(side) == ["Founders Pool", "Drops", "Cap table", "Votes", "Committee"]
+    assert _labels(side) == ["Pie", "Drops", "Cap table", "Votes", "Committee"]
 
 
 def test_admin_sees_every_group_in_order(client, user_factory, org_factory, membership_factory):
