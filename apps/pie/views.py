@@ -216,7 +216,7 @@ def index(request, org_slug):
     cohort_ended = bool(cohort and cohort.ends_on and cohort.ends_on <= timezone.localdate())
 
     context = {
-        "page_title": "Founders Pool",
+        "page_title": "Future Equity Shares" if view == VIEW_EQUITY else "Founders Pool",
         "org_slug": org_slug,
         "pie": pie,
         "rows": _rows_with_cat(pie),
