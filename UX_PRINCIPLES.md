@@ -1,5 +1,9 @@
 # UX principles
 
+**Show, don't tell.** Put the thing itself on the page (their words in quotes, the date, the number, the link), never a description of it or an agent's conclusion about it.
+
+> "do not tell me about things. Show Not Tell. That should be like line #1 in UX guidelines" (golda, 2026-12-13)
+
 Golda's rules for anything a person looks at. Same file in `amebo`, `workers.vc`
 and `govkit` — one set of rules, three repos. Quoted lines are her words.
 
