@@ -46,6 +46,7 @@ env = environ.Env(
     COHORT_POOL_LANDING=(str, ""),
     COHORT_CRM_URL=(str, ""),
     COHORT_BOARD_URL=(str, ""),
+    HQ_URL=(str, ""),
     VENTURE_PAGE_BASE_URL=(str, ""),
     PUBLIC_BASE_URL=(str, ""),
     # Where the public "About <org>" stub sends a non-member's "Request to join"
@@ -440,9 +441,13 @@ if COHORT_POOL_LANDING and not COHORT_POOL_LANDING.startswith("https://"):
 # Validated here so a typo fails at startup rather than as a dead link.
 COHORT_CRM_URL = env("COHORT_CRM_URL")
 COHORT_BOARD_URL = env("COHORT_BOARD_URL")
+# The org's HQ (Cooperation-org/hq), when this install has one: where a person lands.
+# A URL template with {org_slug}; empty = they land on GovKit's own org page.
+HQ_URL = env("HQ_URL")
 for _name, _template in (
     ("COHORT_CRM_URL", COHORT_CRM_URL),
     ("COHORT_BOARD_URL", COHORT_BOARD_URL),
+    ("HQ_URL", HQ_URL),
 ):
     if _template and ("{org_slug}" not in _template or not _template.startswith("https://")):
         from django.core.exceptions import ImproperlyConfigured

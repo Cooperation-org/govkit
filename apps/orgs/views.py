@@ -93,8 +93,9 @@ logger = logging.getLogger(__name__)
 def landing(request):
     """Public landing + org picker. Shows the current user's orgs if logged in.
 
-    With exactly one org there is nothing to pick, so go straight to it (the
-    dashboard then bounces to the cohort front door if configured). Superusers,
+    With exactly one org there is nothing to pick, so go straight to it: its HQ
+    when there is one (settings.HQ_URL), else its dashboard (which bounces to the
+    cohort front door if configured). Superusers,
     who see every org, keep the picker so they can reach cross-org oversight.
     """
     my_orgs = []
@@ -105,7 +106,10 @@ def landing(request):
             else Org.objects.filter(memberships__user=request.user).distinct()
         )
         if not request.user.is_superuser and len(my_orgs) == 1:
-            return redirect("orgs:dashboard", org_slug=my_orgs[0].slug)
+            slug = my_orgs[0].slug
+            if settings.HQ_URL:
+                return redirect(settings.HQ_URL.format(org_slug=slug))
+            return redirect("orgs:dashboard", org_slug=slug)
     elif straight_to_linkedtrust():
         return redirect("accounts:login")
     return render(
