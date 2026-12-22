@@ -27,6 +27,7 @@ Nothing here is public-facing except the returned URL. Keys are never logged.
 import logging
 import mimetypes
 import secrets
+import urllib.request
 
 from django.conf import settings
 
@@ -82,6 +83,21 @@ def public_url(key: str) -> str:
         return f"{settings.GOVKIT_STORAGE_PUBLIC_URL}/{key}"
     host = _endpoint().removeprefix("https://").removeprefix("http://")
     return f"https://{settings.GOVKIT_STORAGE_BUCKET}.{host}/{key}"
+
+
+def fetch(url: str) -> bytes:
+    """A picture of ours, to put inside a file we make. b"" for any other address: these
+    URLs are typed by people, and this server does not go wherever one points."""
+    base = public_url("")
+    if not configured() or not url.startswith(base):
+        return b""
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:  # nosec B310 - our own bucket
+            data = resp.read(MAX_BYTES + 1)
+    except OSError:
+        logger.warning("could not read a stored picture")
+        return b""
+    return data if len(data) <= MAX_BYTES else b""
 
 
 def _client():

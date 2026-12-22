@@ -87,7 +87,9 @@ def _request_context(agreement):
         "a": agreement,
         "ask": agreements.payment_request(agreement),
         "payee": payee,
-        "logo": agreements.png_src(payee.logo) if payee.logo else "",
+        "company": agreements.company(agreement),
+        "payee_address": agreements.payee_address(payee),
+        "payee_contact": agreements.payee_contact(payee),
         "ways": agreements.detail_lines(payee),
         "share": agreements.share_text(agreement),
         "reference": agreements.reference(agreement),
@@ -110,7 +112,6 @@ def detail(request, org_slug, pk):
             **_status(agreement),
             "payee": payee,
             "payees": Payee.objects.for_org(request.org),
-            "logo": agreements.png_src(payee.logo) if payee and payee.logo else "",
             "methods": [
                 (key, label, details.get(key, "")) for key, label in agreements.PAYMENT_METHODS
             ],
@@ -135,7 +136,7 @@ def save(request, org_slug, pk):
     of = data.get("of")
     try:
         if of == "payee":
-            agreements.update_payee(agreement.paid_to, data, logo=request.FILES.get("logo"), by=by)
+            agreements.update_payee(agreement.paid_to, data, by=by)
         elif of == "payment":
             payment = get_object_or_404(agreement.payments, pk=data.get("id"))
             agreements.update_payment(payment, data, by=by)

@@ -48,7 +48,7 @@
       body.set("of", group.dataset.of);
       if (group.dataset.id) body.set("id", group.dataset.id);
     }
-    body.set(input.name, input.type === "file" ? input.files[0] : input.value);
+    body.set(input.name, input.value);
     pending += 1;
     if (submit) submit.disabled = true;
     queue = queue.then(function () {

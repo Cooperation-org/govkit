@@ -1,9 +1,8 @@
 {% load captable_fmt %}
 <article class="pr">
   <header>
-    <div>{% if logo %}<img src="{{ logo }}" alt="{{ payee.name }}">{% endif %}</div>
-    <div><span class="pr-c">{{ payee.name }}</span>{% if payee.tax_id %}<br>TIN: {{ payee.tax_id }}{% endif %}{% if payee.website %}<br>{{ payee.website }}{% endif %}{% if payee.email %}<br>{{ payee.email }}{% endif %}{% if payee.phone %}<br>{{ payee.phone }}{% endif %}</div>
-    <div>{{ payee.address|linebreaksbr }}</div>
+    {% if a.org.logo_url %}<img src="{{ a.org.logo_url }}" alt="">{% endif %}
+    <div><b>{{ company }}</b>{% if a.org.website %}<br>{{ a.org.website }}{% endif %}</div>
   </header>
   <h1>PAYMENT REQUEST</h1>
   <section class="pr-meta">
@@ -21,12 +20,13 @@
         <td class="pr-c">SAFE investment</td>
         <td colspan="3">
           <dl>
+            <dt>Investing in</dt><dd><b>{{ company }}</b></dd>
+            <dt>You receive</dt><dd>A SAFE (Simple Agreement for Future Equity), issued when the company is formed</dd>
             <dt>Agreement</dt><dd>{% if shared %}<a href="{% url 'agreement:read' token=a.token %}">Pre-Incorporation Subscription Agreement</a>{% else %}Pre-Incorporation Subscription Agreement{% endif %}</dd>
             <dt>Agreement date</dt><dd>{{ a.date|date:"d/M/Y" }}</dd>
-            <dt>Company</dt><dd>{% firstof a.corporate_name a.working_name %}</dd>
             {% if a.valuation_cap %}
               <dt>Post-money valuation cap</dt><dd>{{ a.valuation_cap|money:a.currency }}</dd>
-              <dt>Investor’s share</dt><dd>{{ share }}%</dd>
+              <dt>Your share</dt><dd>{{ share }}%</dd>
             {% endif %}
           </dl>
         </td>
@@ -38,6 +38,7 @@
   </table>
   <section class="pr-end">
     <dl>
+      <dt>Paid to</dt><dd><b>{{ payee.name }}</b>, who may spend it on work for {{ company }}{% if payee.address %}<br>{{ payee_address }}{% endif %}{% if payee_contact %}<br>{{ payee_contact }}{% endif %}</dd>
       {% for label, value in ways %}<dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd>{% endfor %}
       <dt>Reference</dt><dd>{{ reference }}</dd>
     </dl>

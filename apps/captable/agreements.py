@@ -14,7 +14,6 @@ The signature method is the one cooperation.org/letters uses (repo ``act``, app
 import base64
 import binascii
 import hashlib
-import io
 import json
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -22,7 +21,6 @@ from types import SimpleNamespace
 from typing import Optional
 
 from django.core.exceptions import ValidationError
-from django.core.files.base import ContentFile
 from django.core.validators import validate_email
 from django.db import transaction
 from django.template.loader import render_to_string
@@ -71,8 +69,6 @@ REQUIRED = (
     ("payee", "Paid to"),
     ("payment_method", "Payment details"),
 )
-MAX_LOGO_BYTES = 10 * 1024 * 1024
-LOGO_PX = 600
 
 
 def missing(agreement) -> list:
@@ -135,7 +131,7 @@ def choose_payee(agreement, payee_id, by=None) -> Agreement:
 
 
 @transaction.atomic
-def update_payee(payee, data, logo=None, by=None) -> Payee:
+def update_payee(payee, data, by=None) -> Payee:
     payee = Payee.objects.select_for_update().get(pk=payee.pk)
     before = services._snap(payee)
     for key in PAYEE_FIELDS:
@@ -146,8 +142,6 @@ def update_payee(payee, data, logo=None, by=None) -> Payee:
         if key in data:
             have[key] = str(data[key]).replace("\r\n", "\n").strip()[:500]
     payee.details = json.dumps({k: v for k, v in have.items() if v}) if any(have.values()) else ""
-    if logo is not None:
-        payee.logo = _logo(logo)
     payee.save()
     for agreement in _unsigned(payee).select_related("paid_to"):
         _sync_payee(agreement)
@@ -156,21 +150,13 @@ def update_payee(payee, data, logo=None, by=None) -> Payee:
     return payee
 
 
-def _logo(upload) -> bytes:
-    from PIL import Image
+def payee_address(payee) -> str:
+    return ", ".join(line.strip() for line in payee.address.splitlines() if line.strip())
 
-    if upload.size > MAX_LOGO_BYTES:
-        raise CapTableError("That logo is over 10MB.")
-    try:
-        image = Image.open(upload, formats=("PNG", "JPEG", "WEBP"))
-        image.load()
-    except Exception:
-        raise CapTableError("Use a PNG, JPEG or WebP logo.")
-    image = image.convert("RGBA")
-    image.thumbnail((LOGO_PX, LOGO_PX))
-    out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
-    return out.getvalue()
+
+def payee_contact(payee) -> str:
+    tax = f"TIN {payee.tax_id}" if payee.tax_id else ""
+    return " · ".join(filter(None, (tax, payee.email, payee.phone, payee.website)))
 
 
 # --------------------------------------------------------------------------- #
@@ -269,6 +255,11 @@ def request_missing(agreement) -> list:
     return out
 
 
+def company(agreement) -> str:
+    """What the investor is buying into: its corporate name once it has one."""
+    return agreement.corporate_name or agreement.working_name
+
+
 def reference(agreement) -> str:
     return f"{agreement.investor_name}, {agreement.working_name}"
 
@@ -363,13 +354,7 @@ def draft(org, data) -> Agreement:
     agreement = create(org)
     payee = data.get("payee") or {}
     if payee and not agreement.paid_to.details:
-        logo = payee.get("logo")
-        if logo:
-            try:
-                logo = ContentFile(base64.b64decode(logo, validate=True))
-            except (binascii.Error, ValueError):
-                raise CapTableError("The logo is base64.")
-        update_payee(agreement.paid_to, payee, logo=logo or None)
+        update_payee(agreement.paid_to, payee)
     terms = (*TEXT_FIELDS, *MONEY_FIELDS, "founders_pool_pct", "date")
     agreement = update(agreement, {k: data[k] for k in terms if k in data})
     for row in data.get("payments") or []:

@@ -30,10 +30,10 @@
 .ag-fields [aria-invalid] { border-color: var(--gk-bad); }
 .ag-payment { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.75rem; padding-bottom: 0.75rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--gk-border); }
 .ag-payment button { align-self: end; justify-self: start; margin-bottom: 0.4rem; }
-.ag-logo { display: block; height: 4rem; margin: 0.25rem 0; }
 .pr { background: #fff; border: 1px solid var(--gk-border); padding: 2rem; font-size: 0.9rem; line-height: 1.55; }
-.pr header { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem 2.5rem; }
-.pr header img { width: 9rem; display: block; }
+.pr header { display: flex; align-items: center; gap: 1.25rem; }
+.pr header img { width: 5rem; display: block; }
+.pr header b { font-size: 1.2rem; }
 .pr h1 { font: 600 1.05rem var(--gk-font-body); color: #2183a9; margin: 1.5rem 0 0.5rem 0.6rem; }
 .pr dl { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 1.25rem; margin: 0; align-content: start; }
 .pr dd { margin: 0; overflow-wrap: anywhere; }
@@ -49,8 +49,8 @@
 .pr-totals dd { text-align: right; }
 @media (max-width: 600px) {
   .pr { padding: 1rem; }
-  .pr header, .pr-meta, .pr-end { grid-template-columns: 1fr; }
-  .pr header img { width: 7rem; }
+  .pr-meta, .pr-end { grid-template-columns: 1fr; }
+  .pr header img { width: 4rem; }
   .pr-items thead, .pr-items td:empty { display: none; }
   .pr-items, .pr-items tbody, .pr-items tr:first-child, .pr-items tr:first-child td { display: block; }
   .pr-items tr:first-child td { border: 0; }

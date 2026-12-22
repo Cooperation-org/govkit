@@ -454,7 +454,6 @@ _SNAP_SKIP = (
     "investor_address",
     "investor_email",
     "tax_id",
-    "logo",
 )
 
 

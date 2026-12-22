@@ -7,7 +7,6 @@ from datetime import date
 
 import pytest
 from cryptography.fernet import Fernet
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import Client
 from django.urls import reverse
@@ -180,16 +179,40 @@ def test_a_payee_of_another_org_is_refused(org, org_factory, client):
 
 
 @pytest.mark.django_db
-def test_logo_is_kept_as_png_and_anything_else_refused(org, client):
+def test_the_venture_is_the_letterhead_and_the_payee_is_paid_to(org, settings, monkeypatch):
+    from apps.commons import storage
+
+    settings.GOVKIT_STORAGE_BUCKET = settings.GOVKIT_STORAGE_KEY = "x"
+    settings.GOVKIT_STORAGE_SECRET = "x"
+    settings.GOVKIT_STORAGE_PUBLIC_URL = "https://assets.example.com"
+    read = []
+    monkeypatch.setattr(
+        storage.urllib.request,
+        "urlopen",
+        lambda url, timeout: read.append(url) or io.BytesIO(_png()),
+    )
     a = _filled(org)
-    save = _url("save_agreement", org, a)
-    jpeg = io.BytesIO()
-    Image.new("RGB", (2000, 1000), "red").save(jpeg, "JPEG")
-    client.post(save, {"of": "payee", "logo": SimpleUploadedFile("l.jpg", jpeg.getvalue())})
-    logo = bytes(Payee.objects.get().logo)
-    assert Image.open(io.BytesIO(logo)).size == (600, 300)
-    bad = client.post(save, {"of": "payee", "logo": SimpleUploadedFile("l.svg", b"<svg/>")})
-    assert bad.status_code == 400
+    org.logo_url = "https://assets.example.com/logo.png"
+    org.save()
+    page = Client().get(_public("request", a)).content.decode()
+    header = page[page.index("<header>") : page.index("</header>")]
+    assert "Venture" in header and org.logo_url in header and "Payee" not in header
+    assert "<b>Payee &amp; Co.</b>, who may spend it on work for Venture" in page
+    assert Client().get(_public("request_pdf", a)).content.startswith(b"%PDF")
+    assert read == [org.logo_url]
+
+    org.logo_url = "http://169.254.169.254/latest"
+    org.save()
+    assert Client().get(_public("request_pdf", a)).status_code == 200
+    assert len(read) == 1, "only our own bucket is ever read"
+
+
+@pytest.mark.django_db
+def test_a_logo_that_is_not_a_picture_is_left_off(org, monkeypatch):
+    from apps.commons import storage
+
+    a = _filled(org)
+    monkeypatch.setattr(storage, "fetch", lambda url: b"<svg/>")
     assert Client().get(_public("request_pdf", a)).status_code == 200
 
 
@@ -249,7 +272,7 @@ DRAFT = {
     "purchase_amount": "1000",
     "valuation_cap": "2000000",
     "payments": [{"amount": "300"}, {"amount": "700", "due": "2099-01-01"}],
-    "payee": {"name": "Payee Inc.", "zelle": "+15550100", "logo": PNG.split(",")[1]},
+    "payee": {"name": "Payee Inc.", "zelle": "+15550100"},
 }
 
 

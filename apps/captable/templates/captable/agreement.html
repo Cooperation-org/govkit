@@ -57,7 +57,6 @@
           <label>Website <input name="website" value="{{ payee.website }}"></label>
           <label>Email <input type="email" name="email" value="{{ payee.email }}"></label>
           <label>Phone <input name="phone" value="{{ payee.phone }}"></label>
-          <label>Logo {% if logo %}<img class="ag-logo" src="{{ logo }}" alt="">{% endif %}<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-reload></label>
           {% for key, label, value in methods %}
             <label>{{ label }} <textarea name="{{ key }}" rows="{% if key == 'ach' or key == 'wire' %}2{% else %}1{% endif %}" autocomplete="off">{{ value }}</textarea></label>
           {% endfor %}

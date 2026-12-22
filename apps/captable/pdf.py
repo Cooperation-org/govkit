@@ -20,6 +20,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table
 
+from apps.commons import storage
+
 from . import agreements
 from .models import SignerRole
 from .templatetags.captable_fmt import cents, money
@@ -38,12 +40,22 @@ RIGHT = ParagraphStyle("right", BODY, alignment=TA_RIGHT)
 TEXT = ParagraphStyle("text", BODY, fontSize=10.5, leading=15, spaceAfter=6)
 H1 = ParagraphStyle("h1", TEXT, fontName="Roboto-Bold", fontSize=16, leading=20, spaceAfter=8)
 H2 = ParagraphStyle("h2", TEXT, fontName="Roboto-Bold", fontSize=11.5, spaceBefore=8, spaceAfter=3)
+NAME = ParagraphStyle("name", BODY, fontSize=14, leading=19)
 TITLE = ParagraphStyle("title", BODY, fontName="Roboto-Bold", fontSize=12, textColor=BLUE)
 
 
 def _p(value, style=BODY, bold=False):
     text = escape(str(value), quote=False).replace("\n", "<br/>")
     return Paragraph(f"<b>{text}</b>" if bold else text, style)
+
+
+def _logo(url, size):
+    """The venture's logo, or None when there is none we can print (an SVG, a dead link)."""
+    data = storage.fetch(url)
+    try:
+        return _image(data, size, size) if data else None
+    except Exception:
+        return None
 
 
 def _image(data, width, height):
@@ -85,24 +97,17 @@ def _build(story, title, margin):
 
 
 def payment_request(agreement, agreement_url="") -> bytes:
-    """Letterhead, who and how much, the schedule, ways to pay: the invoice layout."""
+    """The invoice layout: the venture on top, the schedule, then who is paid and how."""
     payee, ask = agreement.paid_to, agreements.payment_request(agreement)
 
     def usd(value):
         return cents(value, agreement.currency)
 
-    contact = [_p(payee.name, ParagraphStyle("payee", BODY, textColor=BLUE))]
-    contact += [
-        _p(line)
-        for line in (
-            payee.tax_id and f"TIN: {payee.tax_id}",
-            payee.website,
-            payee.email,
-            payee.phone,
-        )
-        if line
-    ]
-    logo = _image(payee.logo, 1.6 * inch, 1.6 * inch) if payee.logo else ""
+    company, org = agreements.company(agreement), agreement.org
+    logo = _logo(org.logo_url, 0.8 * inch)
+    head = [Paragraph(f"<b>{escape(company, quote=False)}</b>", NAME)]
+    if org.website:
+        head.append(_p(org.website))
     title = "Pre-Incorporation Subscription Agreement"
     if agreement_url:
         named = Paragraph(
@@ -111,9 +116,13 @@ def payment_request(agreement, agreement_url="") -> bytes:
     else:
         named = _p(title)
     facts = [
+        [_p("Investing in"), _p(company, bold=True)],
+        [
+            _p("You receive"),
+            _p("A SAFE (Simple Agreement for Future Equity), issued when the company is formed"),
+        ],
         [_p("Agreement"), named],
         [_p("Agreement date"), _p(agreements.day(agreement.date))],
-        [_p("Company"), _p(agreement.corporate_name or agreement.working_name)],
     ]
     if agreement.valuation_cap:
         facts += [
@@ -121,7 +130,7 @@ def payment_request(agreement, agreement_url="") -> bytes:
                 _p("Post-money valuation cap"),
                 _p(money(agreement.valuation_cap, agreement.currency)),
             ],
-            [_p("Investor’s share"), _p(f"{agreements.share_text(agreement)}%")],
+            [_p("Your share"), _p(f"{agreements.share_text(agreement)}%")],
         ]
     items = [
         [
@@ -160,7 +169,13 @@ def payment_request(agreement, agreement_url="") -> bytes:
         totals.append([_p(ask.due_label, bold=True), _p(usd(ask.next.amount), RIGHT, True)])
     to = [_p(agreement.investor_name, bold=True)]
     to += [_p(x) for x in (agreement.investor_address, agreement.investor_email) if x]
-    ways = [[_p(label), _p(text)] for label, text in agreements.detail_lines(payee)]
+    to_pay = f"<b>{escape(payee.name, quote=False)}</b>, who may spend it on work for "
+    paid_to = [Paragraph(to_pay + escape(company, quote=False), BODY)]
+    paid_to += [
+        _p(x) for x in (agreements.payee_address(payee), agreements.payee_contact(payee)) if x
+    ]
+    ways = [[_p("Paid to"), paid_to]]
+    ways += [[_p(label), _p(text)] for label, text in agreements.detail_lines(payee)]
     ways.append([_p("Reference"), _p(agreements.reference(agreement))])
     rule = [
         ("LINEABOVE", (0, 0), (-1, 0), 0.75, LINE),
@@ -170,7 +185,12 @@ def payment_request(agreement, agreement_url="") -> bytes:
         ("LEFTPADDING", (0, 0), (-1, -1), 7),
     ]
     story = [
-        _table([[logo, contact, _p(payee.address)]], (3.6, 2.1, 1.8)),
+        _table(
+            [[logo, head]] if logo else [[head]],
+            (1.05, 6.45) if logo else (7.5,),
+            ("LEFTPADDING", (0, 0), (0, 0), 7),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ),
         Spacer(1, 14),
         _table([[_p("PAYMENT REQUEST", TITLE)]], (7.5,), ("LEFTPADDING", (0, 0), (-1, -1), 7)),
         Spacer(1, 4),

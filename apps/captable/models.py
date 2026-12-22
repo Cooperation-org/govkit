@@ -374,8 +374,8 @@ def _agreement_token():
 
 
 class Payee(OrgScoped):
-    """Who receives an investor's money: the letterhead and payment details on every
-    payment request of the org, typed once."""
+    """Who receives an investor's money, and how: on every payment request of the org,
+    typed once. The venture being invested in is the letterhead; this is "Paid to"."""
 
     name = models.CharField(max_length=200, blank=True)
     tax_id = models.CharField(max_length=40, blank=True)
@@ -383,7 +383,8 @@ class Payee(OrgScoped):
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     address = models.TextField(max_length=300, blank=True)
-    # A PNG. In the database: it goes on documents, not on a web page.
+    # UNUSED: a payment request carries the venture's logo, not the payee's. Kept because
+    # the column exists.
     logo = models.BinaryField(null=True, blank=True)
     # {key: text} for apps.captable.agreements.PAYMENT_METHODS, as JSON, encrypted at rest.
     details = EncryptedTextField(blank=True, editable=False)
@@ -420,7 +421,7 @@ class Agreement(OrgScoped):
         max_digits=5, decimal_places=2, default=DEFAULT_FOUNDERS_POOL_PCT
     )
     currency = models.CharField(max_length=3, default="USD")
-    # Whose letterhead and payment details the payment request carries. ``payee`` and
+    # Who the payment request says to pay, and how. ``payee`` and
     # ``payment_method`` are what the agreement says, read from it until someone signs.
     paid_to = models.ForeignKey(
         Payee, null=True, blank=True, on_delete=models.PROTECT, related_name="agreements"

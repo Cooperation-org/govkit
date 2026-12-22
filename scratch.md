@@ -1386,8 +1386,8 @@ Taiga boards = active boards the admin login manages (`i_am_admin`). No live cre
 
 ## PRE-INCORPORATION AGREEMENTS AND PAYMENT REQUESTS (2026-12-22, shipped)
 Cap table page, "Agreements" (admins only). One page per investor: the agreement, its payments (due
-blank = now, received date each), and the `Payee` (letterhead, logo, ways to pay; typed once per org,
-encrypted, kept out of the history). Two private links, each also a PDF (ReportLab, `apps/captable/pdf.py`):
+blank = now, received date each), and the `Payee` (who is paid and how; typed once per org,
+encrypted, kept out of the history). The venture is the letterhead (its own logo and site), the payee is the "Paid to" line. Two private links, each also a PDF (ReportLab, `apps/captable/pdf.py`):
 `/agreement/<token>/` once the promoter signs (text frozen and hashed; the investor signs the same hash),
 `/agreement/<token>/payment-request/` once name, amount and payee are in. Paying and signing are independent.
 Signature pad as in `act/letters`; images in the database, not the public bucket.
