@@ -18,6 +18,7 @@ Field names follow the Open Cap Format where it has one (apps/captable/ocf.py ma
 rest onto it).
 """
 
+import secrets
 from decimal import Decimal
 
 from django.conf import settings
@@ -26,6 +27,7 @@ from django.db import models
 
 from apps.orgs.models import ExternalHolder, Membership, Org
 from apps.orgs.scoping import OrgScoped
+from apps.tasksources.fields import EncryptedTextField
 
 DEFAULT_FOUNDERS_POOL_PCT = Decimal("55.00")
 
@@ -365,6 +367,88 @@ class CompanyDocument(OrgScoped):
 
     def __str__(self):
         return f"CompanyDocument({self.org.slug}, {self.title})"
+
+
+def _agreement_token():
+    return secrets.token_urlsafe(32)
+
+
+class Agreement(OrgScoped):
+    """A pre-incorporation subscription agreement with one investor, signed here.
+
+    The terms are editable until the first signature. That signature freezes ``text`` (the
+    agreement as rendered) and its hash, and both parties sign the same hash. ``token`` is
+    the investor's private link: no account, nothing to find it by.
+    """
+
+    token = models.CharField(max_length=64, unique=True, default=_agreement_token, editable=False)
+    date = models.DateField()
+    # Blank until a name is chosen; the working name is what the venture goes by now.
+    corporate_name = models.CharField(max_length=255, blank=True)
+    working_name = models.CharField(max_length=255, blank=True)
+    promoter_name = models.CharField(max_length=200, blank=True)
+    promoter_address = models.CharField(max_length=300, blank=True)
+    investor_name = models.CharField(max_length=200, blank=True)
+    investor_address = models.CharField(max_length=300, blank=True)
+    investor_email = models.EmailField(blank=True)
+    purchase_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    valuation_cap = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    founders_pool_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=DEFAULT_FOUNDERS_POOL_PCT
+    )
+    currency = models.CharField(max_length=3, default="USD")
+    payment_method = models.CharField(max_length=100, blank=True)
+    payee = models.CharField(max_length=200, blank=True)
+    # The wire instructions (apps.captable.agreements.WIRE_FIELDS) as JSON, encrypted at
+    # rest. Shown to the investor only once both have signed; never in an event or export.
+    wire = EncryptedTextField(blank=True, editable=False)
+    text = models.TextField(blank=True, editable=False)
+    text_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    received_on = models.DateField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"Agreement({self.org.slug}, {self.investor_name})"
+
+
+class SignerRole(models.TextChoices):
+    PROMOTER = "promoter", "Promoter"
+    INVESTOR = "investor", "Investor"
+
+
+class AgreementSignature(models.Model):
+    """One drawn signature on one agreement. The image stays in the database: the upload
+    bucket is public-read."""
+
+    agreement = models.ForeignKey(Agreement, on_delete=models.PROTECT, related_name="signatures")
+    role = models.CharField(max_length=8, choices=SignerRole.choices)
+    name = models.CharField(max_length=200)
+    address = models.CharField(max_length=300, blank=True)
+    drawn = models.BinaryField()
+    text_sha256 = models.CharField(max_length=64)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    signed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["signed_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["agreement", "role"], name="captable_agreement_one_signature_per_role"
+            ),
+        ]
+
+    def __str__(self):
+        return f"AgreementSignature({self.agreement_id}, {self.role})"
 
 
 class CapTableEvent(models.Model):

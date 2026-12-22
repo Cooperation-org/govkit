@@ -58,6 +58,7 @@ from apps.pie.services import HOLDER_SPONSOR, compute_pie
 
 from .models import (
     DEFAULT_FOUNDERS_POOL_PCT,
+    Agreement,
     CapTableEvent,
     CapTableSettings,
     CompanyDocument,
@@ -438,8 +439,17 @@ OBJECT_TYPES = {
     Valuation: "valuation",
     FranchiseTaxYear: "franchise_tax_year",
     CompanyDocument: "document",
+    Agreement: "agreement",
 }
-_SNAP_SKIP = ("org", "created_by", "uploaded_by")
+# Members read the history, so an agreement's contact details stay out of it.
+_SNAP_SKIP = (
+    "org",
+    "created_by",
+    "uploaded_by",
+    "promoter_address",
+    "investor_address",
+    "investor_email",
+)
 
 
 def _snap(obj) -> dict:
@@ -463,6 +473,8 @@ def _label(obj) -> str:
         return str(obj.year)
     if isinstance(obj, CompanyDocument):
         return obj.title
+    if isinstance(obj, Agreement):
+        return obj.investor_name
     return getattr(obj, "name", "") or ""
 
 

@@ -1,0 +1,16 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'govkit.css' %}">
+  <link rel="stylesheet" href="{% static 'agreement.css' %}">
+</head>
+<body>
+<main class="ag-page">{% block content %}{% endblock %}</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

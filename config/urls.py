@@ -56,6 +56,8 @@ urlpatterns = [
     # --- The sent week, on its own page. No org in the path: it is the link
     # that went out in the email, and it has to keep working on its own.
     path("week/", include("apps.comms.public_urls")),
+    # --- An investor's private link to the agreement they sign. No account, no org.
+    path("agreement/", include("apps.captable.public_urls")),
     # --- Commons: orgs / ideas / pool, for anyone invited or signed up ---
     path("commons/", include("apps.commons.urls")),
     # --- Non-org + dashboard HTML routes ---

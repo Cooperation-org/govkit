@@ -155,3 +155,25 @@ def confirm_sponsor_pledge(pledge) -> None:
         )
     except Exception:
         logger.exception("sponsor-pledge confirmation failed (pledge=%s)", pledge.pk)
+
+
+def notify_agreement_signed(agreement) -> None:
+    """Tell the promoter the investor has signed. No-op without SMTP."""
+    if not mail_configured():
+        return
+    to = agreement.created_by.email if agreement.created_by_id else ""
+    if not to:
+        return
+    try:
+        send_mail(
+            subject=f"{agreement.investor_name} signed: {agreement.working_name}",
+            message=(
+                f"{agreement.investor_name} signed the pre-incorporation subscription"
+                f" agreement for {agreement.working_name}."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[to],
+            fail_silently=True,
+        )
+    except Exception:
+        logger.exception("agreement-signed mail failed (agreement=%s)", agreement.pk)

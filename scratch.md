@@ -1383,3 +1383,10 @@ Page `/o/<org>/access/` (tab "Access": admins + can_grant_access) holds the card
 the Tools form; card also on the members page. API `/api/v1/access/orgs/<org>/` (matrix),
 `grant/`, `revoke/`, `changes/`, `connections/`. ToolConnection has `database` (Odoo needs it).
 Taiga boards = active boards the admin login manages (`i_am_admin`). No live credentials set.
+
+## PRE-INCORPORATION AGREEMENTS, SIGNED IN GOVKIT (2026-12-22)
+Cap table page, "Agreements" (admins only): fill in, promoter signs (text frozen and hashed), copy the
+investor's private link `/agreement/<token>/`, investor signs the same hash, link then shows Wire
+Instructions. Signature pad as in `act/letters`; images in the database, not the public bucket. Wire
+details Fernet-encrypted, never in history. Tables `captable_agreement`, `captable_agreementsignature`.
+Not done: JSON API; received money is not added to the cap table's investors by itself.

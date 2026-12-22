@@ -1,0 +1,16 @@
+<div class="ag-signatures">
+  {% for s in signatures %}
+    <div>
+      <b>{{ s.role }}</b>
+      {% if s.sig %}
+        <img src="{{ s.src }}" alt="Signature of {{ s.sig.name }}">
+        <span>{{ s.sig.name }}</span>
+        {% if s.sig.address %}<span>{{ s.sig.address }}</span>{% endif %}
+        <span>{{ s.sig.signed_at|date:"F j, Y, H:i" }} UTC</span>
+      {% else %}
+        <span class="ag-line"></span>
+        <span>{% if s.role == "Investor" %}{{ a.investor_name }}{% else %}{{ a.promoter_name }}{% endif %}</span>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>

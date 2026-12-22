@@ -512,6 +512,32 @@
     </div>
   {% endif %}
 
+  {% if is_admin %}
+    <h2 id="agreements">Agreements</h2>
+    <div class="gk-card">
+      {% if agreements %}
+        <table class="gk-cap">
+          <thead><tr><th>Investor</th><th>Date</th><th class="gk-num">Amount</th><th>Promoter signed</th><th>Investor signed</th><th>Received</th></tr></thead>
+          <tbody>
+            {% for a in agreements %}
+              <tr>
+                <td><a href="{% url 'captable:agreement' org_slug=current_org.slug pk=a.pk %}">{{ a.investor_name|default:"Draft" }}</a></td>
+                <td>{{ a.date|date:"Y-m-d" }}</td>
+                <td class="gk-num">{{ a.purchase_amount|money:a.currency }}</td>
+                <td>{% for s in a.signatures.all %}{% if s.role == "promoter" %}{{ s.signed_at|date:"Y-m-d" }}{% endif %}{% endfor %}</td>
+                <td>{% for s in a.signatures.all %}{% if s.role == "investor" %}{{ s.signed_at|date:"Y-m-d" }}{% endif %}{% endfor %}</td>
+                <td>{{ a.received_on|date:"Y-m-d" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+      <form method="post" action="{% url 'captable:add_agreement' org_slug=current_org.slug %}" class="gk-cap-row">
+        {% csrf_token %}<button type="submit" class="gk-btn-quiet">New pre-incorporation agreement</button>
+      </form>
+    </div>
+  {% endif %}
+
   {% if documents or is_admin %}
     <h2 id="documents">Documents</h2>
     <div class="gk-card">

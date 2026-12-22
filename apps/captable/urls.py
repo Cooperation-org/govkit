@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import agreement_views, views
 
 app_name = "captable"
 
@@ -25,4 +25,9 @@ urlpatterns = [
     path("franchise-tax/", views.save_franchise_tax, name="save_franchise_tax"),
     path("documents/add/", views.add_document, name="add_document"),
     path("documents/<int:pk>/delete/", views.delete_document, name="delete_document"),
+    path("agreements/add/", agreement_views.add, name="add_agreement"),
+    path("agreements/<int:pk>/", agreement_views.detail, name="agreement"),
+    path("agreements/<int:pk>/save/", agreement_views.save, name="save_agreement"),
+    path("agreements/<int:pk>/sign/", agreement_views.sign, name="sign_agreement"),
+    path("agreements/<int:pk>/unsign/", agreement_views.unsign, name="unsign_agreement"),
 ]

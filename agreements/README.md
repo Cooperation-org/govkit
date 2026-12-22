@@ -8,6 +8,8 @@
 
 **[safe.md](safe.md)** · the earlier full form, from the 2021 Rolling SAFE; for reference, not in use.
 
+**[Pre-incorporation subscription agreement](../apps/captable/templates/captable/agreement_text.html)** · what an investor signs before the company is formed. Filled in, signed and countersigned in GovKit, on the cap table page; wire instructions follow the second signature.
+
 ## Components
 
 1. [Work becomes ownership](components/1-work-becomes-ownership.md)
@@ -32,4 +34,3 @@ The components are a selection from these. Where they differ, these are what was
 ## Open
 
 - Equity record: all our own, in GovKit. Later, the Slicing Pie API or a Fairmint-style token.
-- Signatures: <https://cooperation.org/letters> is one candidate to reuse.

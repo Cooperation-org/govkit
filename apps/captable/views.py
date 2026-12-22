@@ -20,6 +20,7 @@ from .api import is_cap_admin
 from django.utils import timezone
 
 from .models import (
+    Agreement,
     CompanyDocument,
     DocumentKind,
     ConversionTiming,
@@ -47,6 +48,7 @@ HISTORY_ANCHORS = {
     "valuation": "valuations",
     "franchise_tax_year": "franchise-tax",
     "document": "documents",
+    "agreement": "agreements",
 }
 
 
@@ -107,6 +109,11 @@ def index(request, org_slug):
         "valuations": list(Valuation.objects.for_org(org).select_related("stock_class")),
         "valuation_types": ValuationType.choices,
         "documents": services.documents(org),
+        "agreements": (
+            Agreement.objects.for_org(org).prefetch_related("signatures")
+            if is_cap_admin(request)
+            else []
+        ),
         "offer": services.offering(org),
         "document_kinds": DocumentKind.choices,
         "uploads_on": storage.configured(),

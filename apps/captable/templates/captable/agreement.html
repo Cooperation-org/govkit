@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load static captable_fmt %}
+{% block title %}{{ a.investor_name|default:"Agreement" }} — {{ current_org.display_name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'agreement.css' %}">{% endblock %}
+{% block content %}
+  <p><a href="{% url 'captable:index' org_slug=current_org.slug %}#agreements">&larr; Cap table</a></p>
+  <p class="gk-error" id="ag-error" role="alert" hidden></p>
+  <div class="ag-split">
+    <div class="ag-fields" data-save="{% url 'captable:save_agreement' org_slug=current_org.slug pk=a.pk %}">
+      {% csrf_token %}
+      {% if not promoter_signed %}
+        <fieldset>
+          <legend>Agreement</legend>
+          <label>Date <input type="date" name="date" value="{{ a.date|date:'Y-m-d' }}"></label>
+          <label>Corporate name, if chosen <input name="corporate_name" value="{{ a.corporate_name }}"></label>
+          <label>Working name <input name="working_name" value="{{ a.working_name }}"></label>
+          <label>Purchase amount <input name="purchase_amount" inputmode="decimal" value="{{ a.purchase_amount|plain }}"></label>
+          <label>Valuation cap <input name="valuation_cap" inputmode="decimal" value="{{ a.valuation_cap|plain }}"></label>
+          <label>Founders pool % <input name="founders_pool_pct" inputmode="decimal" value="{{ a.founders_pool_pct|plain }}"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Investor</legend>
+          <label>Name <input name="investor_name" value="{{ a.investor_name }}"></label>
+          <label>Address, or they enter it <input name="investor_address" value="{{ a.investor_address }}"></label>
+          <label>Email <input type="email" name="investor_email" value="{{ a.investor_email }}"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Promoter</legend>
+          <label>Name <input name="promoter_name" value="{{ a.promoter_name }}"></label>
+          <label>Address <input name="promoter_address" value="{{ a.promoter_address }}"></label>
+        </fieldset>
+      {% endif %}
+      <fieldset>
+        <legend>Wire instructions</legend>
+        {% if not promoter_signed %}
+          <label>Payment method <input name="payment_method" value="{{ a.payment_method }}" list="ag-methods"></label>
+          <datalist id="ag-methods"><option value="wire transfer"><option value="ACH transfer"><option value="Zelle"><option value="check"></datalist>
+          <label>Paid to <input name="payee" value="{{ a.payee }}"></label>
+        {% endif %}
+        {% for name, label, value in wire_fields %}
+          <label>{{ label }} <input name="{{ name }}" value="{{ value }}" autocomplete="off"></label>
+        {% endfor %}
+      </fieldset>
+      {% if complete %}
+        <fieldset>
+          <legend>Payment</legend>
+          <label>Received <input type="date" name="received_on" value="{{ a.received_on|date:'Y-m-d' }}"></label>
+        </fieldset>
+      {% endif %}
+    </div>
+    <div>
+      {% if promoter_signed %}
+        <p class="ag-actions">
+          <button type="button" class="gk-copy gk-btn-primary" data-link="{{ link }}">Copy link for {{ a.investor_name }}</button>
+          <a href="{{ link }}" target="_blank" rel="noopener">Open &nearr;</a>
+          {% if complete %}<a href="{% url 'agreement:wire' token=a.token %}" target="_blank" rel="noopener">Wire instructions &nearr;</a>{% endif %}
+        </p>
+      {% endif %}
+      <article class="ag-text gk-card" id="ag-text">{{ text|safe }}</article>
+      {% include "captable/_agreement_signatures.html" %}
+      {% if not promoter_signed %}
+        <form method="post" class="ag-sign" id="sign" action="{% url 'captable:sign_agreement' org_slug=current_org.slug pk=a.pk %}">
+          {% csrf_token %}
+          <p class="gk-muted" id="ag-missing"{% if not missing %} hidden{% endif %}>Blank: <span>{{ missing|join:", " }}</span></p>
+          <label for="pad">Promoter signature</label>
+          {% include "captable/_pad.html" with signer=a.promoter_name %}
+          <button type="submit" class="gk-btn-primary" id="ag-submit"{% if missing %} disabled{% endif %}>Sign</button>
+        </form>
+      {% elif not complete %}
+        <form method="post" action="{% url 'captable:unsign_agreement' org_slug=current_org.slug pk=a.pk %}">
+          {% csrf_token %}<button type="submit" class="gk-btn-quiet">Remove my signature and edit</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
+{% block scripts %}
+  {% if not promoter_signed %}<script src="{% static 'vendor/signature_pad.umd.min.js' %}"></script>{% endif %}
+  <script src="{% static 'agreement.js' %}"></script>
+{% endblock %}

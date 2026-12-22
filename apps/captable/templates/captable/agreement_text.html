@@ -1,0 +1,22 @@
+{% load captable_fmt %}<h1>Pre-Incorporation Subscription Agreement</h1>
+<p>{{ a.date|date:"F j, Y" }}</p>
+<p><b>Company:</b> {% if a.corporate_name %}{{ a.corporate_name }}, a{% else %}A{% endif %} Delaware public benefit corporation to be formed, working name {{ a.working_name|default:"[Working Name]" }} (the “Company”).</p>
+<p><b>Promoter:</b> {{ a.promoter_name|default:"[Promoter Name]" }}{% if a.promoter_address %}, {{ a.promoter_address }}{% endif %} (the “Promoter”).</p>
+<p><b>Investor:</b> {{ a.investor_name|default:"[Investor Name]" }}{% if a.investor_address %}, {{ a.investor_address }}{% endif %}{% if a.investor_email %}, {{ a.investor_email }}{% endif %} (the “Investor”).</p>
+<h2>1. Subscription</h2>
+<p>The Investor subscribes for a SAFE (Simple Agreement for Future Equity) of the Company:</p>
+<table>
+<tr><td>Purchase Amount</td><td>{{ a.purchase_amount|money:a.currency|default:"[Amount]" }}</td></tr>
+<tr><td>Post-Money Valuation Cap</td><td>{{ a.valuation_cap|money:a.currency|default:"[Cap]" }}</td></tr>
+<tr><td>Investor’s share at the Post-Money Valuation Cap</td><td>{% if share %}{{ share }}% of the Company Capitalization{% endif %}</td></tr>
+<tr><td>Founders pool</td><td>{{ founders_pct }}%</td></tr>
+<tr><td>Investor side, all investors</td><td>{{ investor_pct }}%</td></tr>
+</table>
+<p>The SAFE is the Y Combinator post-money SAFE (valuation cap only) with the Workers.VC side letter.</p>
+<h2>2. Payment</h2>
+<p>The Investor pays the Purchase Amount on signing, by {{ a.payment_method|default:"[payment method]" }} to {{ a.payee|default:"[Name of the person or entity receiving payment]" }}, who may spend it on work for the Company.</p>
+<h2>3. Formation</h2>
+<p>When the Company is formed, it issues the SAFE and side letter to the Investor.</p>
+<h2>4. Investor statement</h2>
+<p>The SAFE is not registered under the Securities Act of 1933 or any state securities law. The Investor buys for their own account and can bear the loss of the whole Purchase Amount.</p>
+<p>Delaware law governs this agreement.</p>
