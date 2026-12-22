@@ -63,12 +63,15 @@
         error.textContent = d.error || "";
         if (d.error) return;
         if ("reload" in input.dataset) { location.reload(); return; }
-        document.getElementById("ag-text").innerHTML = d.text;
+        var text = document.getElementById("ag-text");
+        if (text) text.innerHTML = d.text;
         var sha = document.getElementById("id_sha");
         if (sha) sha.value = d.sha;
         blanks("ag-missing", d.missing);
         blanks("ag-request-missing", d.request_missing);
-        document.getElementById("ag-request-card").innerHTML = d.request_html;
+        var card = document.getElementById("ag-request-card");
+        if (!card) return;
+        card.innerHTML = d.request_html;
         document.getElementById("ag-request").hidden = !!d.request_missing.length;
       }).catch(function () {
         error.hidden = false;

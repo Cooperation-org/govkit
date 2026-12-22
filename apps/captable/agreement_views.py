@@ -101,15 +101,33 @@ def _request_context(agreement):
 @login_required
 @never_cache
 def detail(request, org_slug, pk):
+    """The agreement by itself: read it, sign it, download it."""
     agreement = _mine(request, pk)
-    payee = agreement.paid_to
-    details = agreements.details(payee)
     return render(
         request,
         "captable/agreement.html",
         {
             **_context(agreement),
+            "missing": agreements.missing(agreement),
+            "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
+            "link": _link(request, "read", agreement),
+        },
+    )
+
+
+@login_required
+@never_cache
+def request_page(request, org_slug, pk):
+    """The payment request by itself, with the payments and who is paid."""
+    agreement = _mine(request, pk)
+    payee = agreement.paid_to
+    details = agreements.details(payee)
+    return render(
+        request,
+        "captable/agreement_request.html",
+        {
             **_status(agreement),
+            "a": agreement,
             "payee": payee,
             "payees": Payee.objects.for_org(request.org),
             "methods": [
@@ -117,7 +135,6 @@ def detail(request, org_slug, pk):
             ],
             "payments": agreement.payments.all(),
             "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
-            "link": _link(request, "read", agreement),
             "request_link": _link(request, "request", agreement),
         },
     )
@@ -149,38 +166,41 @@ def save(request, org_slug, pk):
     return JsonResponse(_status(_mine(request, pk)))
 
 
-def _then_back(fn):
-    """POST, admin only, back to the agreement page; a refusal comes back as a message."""
+def _then(page):
+    """POST, admin only, then back to ``page``; a refusal comes back as a message."""
 
-    @login_required
-    @require_POST
-    def wrapped(request, org_slug, pk, **kwargs):
-        try:
-            fn(request, _mine(request, pk), **kwargs)
-        except CapTableError as exc:
-            messages.error(request, str(exc))
-        return redirect("captable:agreement", org_slug=org_slug, pk=pk)
+    def decorate(fn):
+        @login_required
+        @require_POST
+        def wrapped(request, org_slug, pk, **kwargs):
+            try:
+                fn(request, _mine(request, pk), **kwargs)
+            except CapTableError as exc:
+                messages.error(request, str(exc))
+            return redirect(page, org_slug=org_slug, pk=pk)
 
-    return wrapped
+        return wrapped
+
+    return decorate
 
 
-@_then_back
+@_then("captable:agreement_request")
 def add_payment(request, agreement):
     agreements.add_payment(agreement, by=request.user)
 
 
-@_then_back
+@_then("captable:agreement_request")
 def delete_payment(request, agreement, payment_pk):
     payment = get_object_or_404(agreement.payments, pk=payment_pk)
     agreements.delete_payment(payment, by=request.user)
 
 
-@_then_back
+@_then("captable:agreement_request")
 def add_payee(request, agreement):
     agreements.add_payee(agreement, by=request.user)
 
 
-@_then_back
+@_then("captable:agreement")
 def sign(request, agreement):
     agreements.sign(
         agreement,
@@ -193,7 +213,7 @@ def sign(request, agreement):
     )
 
 
-@_then_back
+@_then("captable:agreement")
 def unsign(request, agreement):
     agreements.unsign(agreement, by=request.user)
 

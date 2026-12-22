@@ -1391,7 +1391,7 @@ encrypted, kept out of the history). The venture is the letterhead (its own logo
 `/agreement/<token>/` once the promoter signs (text frozen and hashed; the investor signs the same hash),
 `/agreement/<token>/payment-request/` once name, amount and payee are in. Paying and signing are independent.
 Signature pad as in `act/letters`; images in the database, not the public bucket.
-The page shows both documents, Download PDF and Sign; the fields sit under Edit, open only when something
-is blank. An agent can draft one whole: `POST /api/v1/captable/orgs/<slug>/agreements/draft/` (S2S bearer).
+The agreement and the payment request are a page each (tabs), with Download PDF; Sign is on the agreement. The
+fields sit under Edit, open only when something is blank. An agent can draft one whole: `POST /api/v1/captable/orgs/<slug>/agreements/draft/` (S2S bearer).
 It answers with the admin page, never the private links, and cannot change a payee that has ways to pay.
 Not done: JSON API for the rest; received money is not added to the cap table's investors by itself.

@@ -27,6 +27,11 @@ urlpatterns = [
     path("documents/<int:pk>/delete/", views.delete_document, name="delete_document"),
     path("agreements/add/", agreement_views.add, name="add_agreement"),
     path("agreements/<int:pk>/", agreement_views.detail, name="agreement"),
+    path(
+        "agreements/<int:pk>/payment-request/",
+        agreement_views.request_page,
+        name="agreement_request",
+    ),
     path("agreements/<int:pk>/save/", agreement_views.save, name="save_agreement"),
     path("agreements/<int:pk>/payments/add/", agreement_views.add_payment, name="add_payment"),
     path(

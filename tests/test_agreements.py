@@ -258,7 +258,7 @@ def test_a_plain_member_sees_no_agreements(org, client, user_factory, membership
     user = user_factory(email="member@example.com")
     membership_factory(org=org, user=user)
     client.force_login(user)
-    for name in ("agreement", "agreement_pdf", "request_pdf"):
+    for name in ("agreement", "agreement_request", "agreement_pdf", "request_pdf"):
         assert client.get(_url(name, org, a)).status_code == 404
     for name in ("save_agreement", "add_payment", "add_payee", "sign_agreement"):
         assert client.post(_url(name, org, a), {"name": "x"}).status_code == 404
@@ -297,7 +297,9 @@ def test_an_agent_drafts_and_the_admin_only_signs(org, client, settings):
 
     page = client.get(_url("agreement", org, a)).content.decode()
     assert 'class="ag-edit">' in page, "nothing blank, so the fields stay closed"
-    assert "PAYMENT REQUEST" in page and "$300.00" in page
+    assert "1. Subscription" in page and "PAYMENT REQUEST" not in page
+    ask = client.get(_url("agreement_request", org, a)).content.decode()
+    assert "PAYMENT REQUEST" in ask and "$300.00" in ask and "1. Subscription" not in ask
     _sign(client, _url("sign_agreement", org, a), a)
     assert Client().get(_public("read", a)).status_code == 200
 

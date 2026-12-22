@@ -1,0 +1,5 @@
+<p><a href="{% url 'captable:index' org_slug=current_org.slug %}#agreements">&larr; Cap table</a></p>
+<nav class="ag-tabs" aria-label="{{ a.investor_name|default:'Draft' }}">
+  <a href="{% url 'captable:agreement' org_slug=current_org.slug pk=a.pk %}"{% if here == "agreement" %} aria-current="page"{% endif %}>Agreement</a>
+  <a href="{% url 'captable:agreement_request' org_slug=current_org.slug pk=a.pk %}"{% if here == "request" %} aria-current="page"{% endif %}>Payment request</a>
+</nav>

@@ -1,15 +1,26 @@
 {% extends "base.html" %}
 {% load static captable_fmt %}
-{% block title %}{{ a.investor_name|default:"Agreement" }} — {{ current_org.display_name }}{% endblock %}
+{% block title %}Agreement, {{ a.investor_name|default:"draft" }} — {{ current_org.display_name }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'agreement.css' %}">{% endblock %}
 {% block content %}
-  <p><a href="{% url 'captable:index' org_slug=current_org.slug %}#agreements">&larr; Cap table</a></p>
+  {% include "captable/_agreement_tabs.html" with here="agreement" %}
   <p class="gk-error" id="ag-error" role="alert" hidden></p>
-  <details class="ag-edit"{% if missing or request_missing %} open{% endif %}>
-    <summary>Edit</summary>
-    <div class="ag-fields" data-save="{% url 'captable:save_agreement' org_slug=current_org.slug pk=a.pk %}">
-      {% csrf_token %}
-      {% if not promoter_signed %}
+  <div class="ag-head">
+    <h1>Agreement</h1>
+    <span>
+      <a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a>
+      {% if promoter_signed %}
+        <button type="button" class="gk-copy" data-link="{{ link }}">Copy link</button>
+      {% else %}
+        <a class="gk-btn" href="#sign">Sign</a>
+      {% endif %}
+    </span>
+  </div>
+  {% if not promoter_signed %}
+    <details class="ag-edit"{% if missing %} open{% endif %}>
+      <summary>Edit</summary>
+      <div class="ag-fields" data-save="{% url 'captable:save_agreement' org_slug=current_org.slug pk=a.pk %}">
+        {% csrf_token %}
         <fieldset>
           <legend>Agreement</legend>
           <label>Date <input type="date" name="date" value="{{ a.date|date:'Y-m-d' }}"></label>
@@ -30,87 +41,26 @@
           <label>Name <input name="promoter_name" value="{{ a.promoter_name }}"></label>
           <label>Address <input name="promoter_address" value="{{ a.promoter_address }}"></label>
         </fieldset>
-      {% endif %}
-      <fieldset id="payments">
-        <legend>Payments</legend>
-        {% for p in payments %}
-          <div class="ag-payment" data-of="payment" data-id="{{ p.pk }}">
-            <label>Due, blank is now <input type="date" name="due" value="{{ p.due|date:'Y-m-d' }}"></label>
-            <label>Amount <input name="amount" inputmode="decimal" value="{{ p.amount|plain }}"></label>
-            <label>Received <input type="date" name="received_on" value="{{ p.received_on|date:'Y-m-d' }}"></label>
-            {% if not p.received_on %}<button type="submit" form="pay-del-{{ p.pk }}" class="gk-btn-quiet">Remove</button>{% endif %}
-          </div>
-        {% endfor %}
-        <button type="submit" form="pay-add" class="gk-btn-quiet">Add payment</button>
-      </fieldset>
-      <fieldset>
-        <legend>Paid to</legend>
-        {% if not promoter_signed %}
-          {% if payees|length > 1 %}
-            <label>Payee <select name="paid_to" data-reload>{% for x in payees %}<option value="{{ x.pk }}"{% if x.pk == payee.pk %} selected{% endif %}>{{ x.name|default:"New payee" }}</option>{% endfor %}</select></label>
-          {% endif %}
-        {% endif %}
-        <div data-of="payee">
-          <label>Name <input name="name" value="{{ payee.name }}"></label>
-          <label>Tax ID <input name="tax_id" value="{{ payee.tax_id }}"></label>
-          <label>Address <textarea name="address" rows="3">{{ payee.address }}</textarea></label>
-          <label>Website <input name="website" value="{{ payee.website }}"></label>
-          <label>Email <input type="email" name="email" value="{{ payee.email }}"></label>
-          <label>Phone <input name="phone" value="{{ payee.phone }}"></label>
-          {% for key, label, value in methods %}
-            <label>{{ label }} <textarea name="{{ key }}" rows="{% if key == 'ach' or key == 'wire' %}2{% else %}1{% endif %}" autocomplete="off">{{ value }}</textarea></label>
-          {% endfor %}
-        </div>
-        {% if not promoter_signed %}<button type="submit" form="payee-add" class="gk-btn-quiet">New payee</button>{% endif %}
-      </fieldset>
-      <form method="post" id="pay-add" action="{% url 'captable:add_payment' org_slug=current_org.slug pk=a.pk %}">{% csrf_token %}</form>
-      <form method="post" id="payee-add" action="{% url 'captable:add_payee' org_slug=current_org.slug pk=a.pk %}">{% csrf_token %}</form>
-      {% for p in payments %}<form method="post" id="pay-del-{{ p.pk }}" action="{% url 'captable:delete_payment' org_slug=current_org.slug pk=a.pk payment_pk=p.pk %}">{% csrf_token %}</form>{% endfor %}
-    </div>
-  </details>
-
-  <section>
-    <div class="ag-head">
-      <h2>Payment request</h2>
-      <span id="ag-request"{% if request_missing %} hidden{% endif %}>
-        <a class="gk-btn gk-btn-primary" href="{% url 'captable:request_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a>
-        <button type="button" class="gk-copy" data-link="{{ request_link }}">Copy link</button>
-      </span>
-      <span class="gk-muted" id="ag-request-missing"{% if not request_missing %} hidden{% endif %}>Blank: <span>{{ request_missing|join:", " }}</span></span>
-    </div>
-    <div id="ag-request-card">{{ request_html }}</div>
-  </section>
-
-  <section>
-    <div class="ag-head">
-      <h2>Agreement</h2>
-      <span>
-        <a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a>
-        {% if promoter_signed %}
-          <button type="button" class="gk-copy" data-link="{{ link }}">Copy link</button>
-        {% else %}
-          <a class="gk-btn" href="#sign">Sign</a>
-        {% endif %}
-      </span>
-    </div>
-    <div class="ag-paper">
-      <article class="ag-text" id="ag-text">{{ text|safe }}</article>
-      {% include "captable/_agreement_signatures.html" %}
-      {% if not promoter_signed %}
-        <form method="post" class="ag-sign" id="sign" action="{% url 'captable:sign_agreement' org_slug=current_org.slug pk=a.pk %}">
-          {% csrf_token %}
-          <p class="gk-muted" id="ag-missing"{% if not missing %} hidden{% endif %}>Blank: <span>{{ missing|join:", " }}</span></p>
-          <label for="pad">Promoter signature</label>
-          {% include "captable/_pad.html" with signer=a.promoter_name %}
-          <button type="submit" class="gk-btn-primary" id="ag-submit"{% if missing %} disabled{% endif %}>Sign</button>
-        </form>
-      {% elif not complete %}
-        <form method="post" action="{% url 'captable:unsign_agreement' org_slug=current_org.slug pk=a.pk %}">
-          {% csrf_token %}<button type="submit" class="gk-btn-quiet">Remove my signature and edit</button>
-        </form>
-      {% endif %}
-    </div>
-  </section>
+      </div>
+    </details>
+  {% endif %}
+  <div class="ag-paper">
+    <article class="ag-text" id="ag-text">{{ text|safe }}</article>
+    {% include "captable/_agreement_signatures.html" %}
+    {% if not promoter_signed %}
+      <form method="post" class="ag-sign" id="sign" action="{% url 'captable:sign_agreement' org_slug=current_org.slug pk=a.pk %}">
+        {% csrf_token %}
+        <p class="gk-muted" id="ag-missing"{% if not missing %} hidden{% endif %}>Blank: <span>{{ missing|join:", " }}</span></p>
+        <label for="pad">Promoter signature</label>
+        {% include "captable/_pad.html" with signer=a.promoter_name %}
+        <button type="submit" class="gk-btn-primary" id="ag-submit"{% if missing %} disabled{% endif %}>Sign</button>
+      </form>
+    {% elif not complete %}
+      <form method="post" action="{% url 'captable:unsign_agreement' org_slug=current_org.slug pk=a.pk %}">
+        {% csrf_token %}<button type="submit" class="gk-btn-quiet">Remove my signature and edit</button>
+      </form>
+    {% endif %}
+  </div>
 {% endblock %}
 {% block scripts %}
   {% if not promoter_signed %}<script src="{% static 'vendor/signature_pad.umd.min.js' %}"></script>{% endif %}

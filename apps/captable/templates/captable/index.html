@@ -517,7 +517,7 @@
     <div class="gk-card">
       {% if agreements %}
         <table class="gk-cap">
-          <thead><tr><th>Investor</th><th>Date</th><th class="gk-num">Amount</th><th>Promoter signed</th><th>Investor signed</th><th class="gk-num">Received</th></tr></thead>
+          <thead><tr><th>Investor</th><th>Date</th><th class="gk-num">Amount</th><th>Promoter signed</th><th>Investor signed</th><th class="gk-num">Received</th><th>&nbsp;</th></tr></thead>
           <tbody>
             {% for a in agreements %}
               <tr>
@@ -527,6 +527,7 @@
                 <td>{% for s in a.signatures.all %}{% if s.role == "promoter" %}{{ s.signed_at|date:"Y-m-d" }}{% endif %}{% endfor %}</td>
                 <td>{% for s in a.signatures.all %}{% if s.role == "investor" %}{{ s.signed_at|date:"Y-m-d" }}{% endif %}{% endfor %}</td>
                 <td class="gk-num">{{ a.received|money:a.currency }}</td>
+                <td><a href="{% url 'captable:agreement_request' org_slug=current_org.slug pk=a.pk %}">Payment request</a></td>
               </tr>
             {% endfor %}
           </tbody>
