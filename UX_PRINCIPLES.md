@@ -46,6 +46,16 @@ waiting", no summary of work done.
 Anything cut can still pop out on request: the person asks, it opens. What is
 wrong is a quiet face until they click it.
 
+## Every line of the screen earns its place
+
+> "always make good best possible use clearest use of screen always" · "never waste
+> the entire top line on the screen of nothing" (golda, 2026-12-22)
+
+No row holds one button and empty space. A control used now and then is a small icon at
+the end of a line that carries something useful: the sections, the other apps, the
+search. If a line has nothing useful on it, the line goes. Look at the first screen
+and account for every strip of it.
+
 ## 2. Everything actionable
 
 > "make eveything i see editable or actionable"
