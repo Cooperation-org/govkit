@@ -90,7 +90,7 @@ dashboard — every repo in the set links here)**,
 
 ## Ops
 
-`deploy/` — nginx conf, `tmp-govkit-backend.service`, autodrop timer.
+`deploy/` — nginx conf, systemd unit, update script, autodrop timer.
 Management commands: `mint_invite`, `seed_org`, `seed_demo` (orgs),
 `sync_tasksource` (tasksources), `autodrop` (drops).
 Tests in `tests/`, run with `pytest`.

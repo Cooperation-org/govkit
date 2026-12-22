@@ -6,10 +6,10 @@ After=network.target
 Type=simple
 User=golda
 Group=devteam
-WorkingDirectory=/opt/shared/repos/govkit
+WorkingDirectory=/opt/govkit
 # settings.py reads .env in the working directory (0600, gitignored).
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/shared/repos/govkit/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8064 --workers 2 --timeout 30 --access-logfile - --error-logfile -
+ExecStart=/opt/govkit/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8064 --workers 2 --timeout 30 --access-logfile - --error-logfile -
 Restart=on-failure
 RestartSec=5
 MemoryMax=512M
