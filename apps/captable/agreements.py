@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import Optional
 
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.validators import validate_email
 from django.db import transaction
 from django.template.loader import render_to_string
@@ -348,6 +349,35 @@ def create(org, by=None) -> Agreement:
     if agreement.paid_to is None:
         add_payee(agreement, by=by)
         agreement.refresh_from_db()
+    return agreement
+
+
+@transaction.atomic
+def draft(org, data) -> Agreement:
+    """A whole draft at once, from an agent, for an admin to read and sign.
+
+    ``data``: the agreement's own fields, ``payments`` [{due, amount}] and ``payee``. The
+    payee is only ever filled in, never changed: once it has a way to pay, an agent's
+    ``payee`` is ignored, so a leaked token cannot redirect anyone's money.
+    """
+    agreement = create(org)
+    payee = data.get("payee") or {}
+    if payee and not agreement.paid_to.details:
+        logo = payee.get("logo")
+        if logo:
+            try:
+                logo = ContentFile(base64.b64decode(logo, validate=True))
+            except (binascii.Error, ValueError):
+                raise CapTableError("The logo is base64.")
+        update_payee(agreement.paid_to, payee, logo=logo or None)
+    terms = (*TEXT_FIELDS, *MONEY_FIELDS, "founders_pool_pct", "date")
+    agreement = update(agreement, {k: data[k] for k in terms if k in data})
+    for row in data.get("payments") or []:
+        update_payment(add_payment(agreement), {"amount": row.get("amount"), "due": row.get("due")})
+    agreement = Agreement.objects.get(pk=agreement.pk)
+    blanks = list(dict.fromkeys(missing(agreement) + request_missing(agreement)))
+    if blanks:
+        raise CapTableError("Still blank: " + ", ".join(blanks) + ".")
     return agreement
 
 

@@ -32,6 +32,9 @@ OrgContextMiddleware resolves ``request.org`` and answers non-members 403.
     GET    /api/v1/captable/orgs/<slug>/ocf/                 OCF package as JSON (members)
     GET    /api/v1/captable/orgs/<slug>/ocf/?as=zip          the same files as <slug>.ocf.zip
     GET    /api/v1/captable/orgs/<slug>/offering/            the round offered to investors
+    POST   /api/v1/captable/orgs/<slug>/agreements/draft/    a filled-in agreement for an admin to
+                                                             sign (S2S bearer; answers with the
+                                                             admin page, never the private links)
     GET    /api/v1/captable/agreements/<name>/               a form in agreements/ as Markdown
                                                              (public: blank forms, no terms)
                                                              (anyone signed in; 401 if not)
@@ -43,22 +46,26 @@ Decimals go over the wire as strings. Writes answer with the recomputed table.
 """
 
 import io
+import json
 import zipfile
 from decimal import InvalidOperation
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.urls import path
+from django.urls import path, reverse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.orgs.embed_auth import EmbedSessionAuthentication
 from apps.orgs.models import MembershipRole, Org
+from apps.orgs.s2s import authorized
 
-from . import ocf, services
+from . import agreements, ocf, services
 from .models import (
     CompanyDocument,
     DocumentKind,
@@ -192,7 +199,9 @@ def table_dict(table, org=None):
         "unsold_pct": _s(table.unsold_pct.quantize(services.PCT_Q)),
         "latest_post_money": _s(table.latest_post_money),
         "latest_round_name": table.latest_round_name,
-        "latest_target_amount": _s(max(terms.values(), key=lambda r: (r.date, r.pk)).target_amount) if terms else None,
+        "latest_target_amount": (
+            _s(max(terms.values(), key=lambda r: (r.date, r.pk)).target_amount) if terms else None
+        ),
         "total_pct": _s(table.total_pct),
         "total_value": _s(table.total_value),
         "lines": [_line(ln) for ln in table.lines],
@@ -624,15 +633,23 @@ class OfferingView(APIView):
                 "investor_side_value": _s(o["investor_side_value"]),
                 "founders_pct_after": _s(o["founders_pct_after"]),
                 "pro_forma": [
-                    {"label": h["label"], "pie_share_pct": _s(h["pie_share_pct"]),
-                     "pct_after": _s(h["pct_after"])}
+                    {
+                        "label": h["label"],
+                        "pie_share_pct": _s(h["pie_share_pct"]),
+                        "pct_after": _s(h["pct_after"]),
+                    }
                     for h in o["pro_forma"]
                 ],
                 "legal_name": o["legal_name"],
                 "incorporated": o["incorporated"],
                 **_round_terms(rnd),
                 "documents": [
-                    {"kind": d.kind, "kind_label": d.get_kind_display(), "title": d.title, "url": d.url}
+                    {
+                        "kind": d.kind,
+                        "kind_label": d.get_kind_display(),
+                        "title": d.title,
+                        "url": d.url,
+                    }
                     for d in o["documents"]
                 ],
             }
@@ -667,6 +684,31 @@ class AgreementView(APIView):
 
 ORG = "orgs/<slug:org_slug>/"
 
+
+@csrf_exempt
+@require_POST
+def draft_agreement(request, org_slug):
+    """S2S: an agent drafts a pre-incorporation agreement; a person reads and signs it."""
+    if not authorized(request):
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    org = get_object_or_404(Org, slug=org_slug)
+    try:
+        data = json.loads(request.body)
+        if not isinstance(data, dict):
+            raise ValueError
+        agreement = agreements.draft(org, data)
+    except services.CapTableError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except (ValueError, TypeError, AttributeError):
+        return JsonResponse({"error": "That is not a draft."}, status=400)
+    page = reverse("captable:agreement", kwargs={"org_slug": org.slug, "pk": agreement.pk})
+    url = settings.PUBLIC_BASE_URL + page if settings.PUBLIC_BASE_URL else page
+    return JsonResponse({"id": agreement.pk, "url": url}, status=201)
+
+
+draft_agreement.org_context_exempt = True
+
+
 urlpatterns = [
     path(ORG, SummaryView.as_view(), name="captable-summary"),
     path(ORG + "settings/", SettingsView.as_view(), name="captable-settings"),
@@ -686,6 +728,7 @@ urlpatterns = [
     path(ORG + "documents/<int:pk>/", DocumentView.as_view(), name="captable-document"),
     path(ORG + "events/", EventsView.as_view(), name="captable-events"),
     path(ORG + "ocf/", OcfView.as_view(), name="captable-ocf"),
+    path(ORG + "agreements/draft/", draft_agreement, name="s2s_draft_agreement"),
     path(ORG + "offering/", offering_view, name="captable-offering"),
     path("agreements/<slug:name>/", AgreementView.as_view(), name="captable-agreement"),
 ]

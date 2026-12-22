@@ -243,6 +243,62 @@ def test_a_plain_member_sees_no_agreements(org, client, user_factory, membership
     assert 'id="agreements"' not in index
 
 
+DRAFT = {
+    "investor_name": "Ada Investor",
+    "promoter_name": "Pat Promoter",
+    "purchase_amount": "1000",
+    "valuation_cap": "2000000",
+    "payments": [{"amount": "300"}, {"amount": "700", "due": "2099-01-01"}],
+    "payee": {"name": "Payee Inc.", "zelle": "+15550100", "logo": PNG.split(",")[1]},
+}
+
+
+def _draft(client, body, token="t0ken"):
+    return client.post(
+        "/api/v1/captable/orgs/venture/agreements/draft/",
+        json.dumps(body),
+        content_type="application/json",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+
+@pytest.mark.django_db
+def test_an_agent_drafts_and_the_admin_only_signs(org, client, settings):
+    settings.GOVKIT_S2S_TOKEN = "t0ken"
+    assert _draft(Client(), DRAFT, token="wrong").status_code == 401
+    r = _draft(Client(enforce_csrf_checks=True), DRAFT)
+    a = Agreement.objects.get()
+    assert r.status_code == 201 and r.json()["url"].endswith(_url("agreement", org, a))
+    assert a.token not in r.content.decode()
+    assert [p.amount for p in a.payments.all()] == [300, 700]
+
+    page = client.get(_url("agreement", org, a)).content.decode()
+    assert 'class="ag-edit">' in page, "nothing blank, so the fields stay closed"
+    assert "PAYMENT REQUEST" in page and "$300.00" in page
+    _sign(client, _url("sign_agreement", org, a), a)
+    assert Client().get(_public("read", a)).status_code == 200
+
+
+@pytest.mark.django_db
+def test_an_agent_cannot_change_where_money_goes(org, settings):
+    settings.GOVKIT_S2S_TOKEN = "t0ken"
+    a = _filled(org)
+    other = {**DRAFT, "payee": {"name": "Thief", "ach": "ABA 1"}}
+    assert _draft(Client(), other).status_code == 201
+    a.paid_to.refresh_from_db()
+    assert a.paid_to.name == "Payee & Co." and Payee.objects.count() == 1
+    assert Agreement.objects.first().payee == "Payee & Co."
+
+
+@pytest.mark.django_db
+def test_a_draft_with_blanks_leaves_nothing_behind(org, settings):
+    settings.GOVKIT_S2S_TOKEN = "t0ken"
+    r = _draft(Client(), {"investor_name": "Ada"})
+    assert r.status_code == 400 and "Still blank" in r.json()["error"]
+    assert not Agreement.objects.exists() and not Payee.objects.exists()
+    assert _draft(Client(), []).status_code == 400
+
+
 @pytest.mark.django_db(transaction=True)
 def test_drafts_from_before_payees_keep_their_details():
     from django.db.migrations.executor import MigrationExecutor

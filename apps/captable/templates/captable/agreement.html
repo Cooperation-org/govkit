@@ -5,7 +5,8 @@
 {% block content %}
   <p><a href="{% url 'captable:index' org_slug=current_org.slug %}#agreements">&larr; Cap table</a></p>
   <p class="gk-error" id="ag-error" role="alert" hidden></p>
-  <div class="ag-split">
+  <details class="ag-edit"{% if missing or request_missing %} open{% endif %}>
+    <summary>Edit</summary>
     <div class="ag-fields" data-save="{% url 'captable:save_agreement' org_slug=current_org.slug pk=a.pk %}">
       {% csrf_token %}
       {% if not promoter_signed %}
@@ -67,25 +68,34 @@
       <form method="post" id="payee-add" action="{% url 'captable:add_payee' org_slug=current_org.slug pk=a.pk %}">{% csrf_token %}</form>
       {% for p in payments %}<form method="post" id="pay-del-{{ p.pk }}" action="{% url 'captable:delete_payment' org_slug=current_org.slug pk=a.pk payment_pk=p.pk %}">{% csrf_token %}</form>{% endfor %}
     </div>
-    <div>
-      <div class="ag-links">
-        <b>Payment request</b>
-        <span id="ag-request"{% if request_missing %} hidden{% endif %}>
-          <a class="gk-btn gk-btn-primary" href="{% url 'captable:request_pdf' org_slug=current_org.slug pk=a.pk %}" target="_blank">PDF</a>
-          <button type="button" class="gk-copy" data-link="{{ request_link }}">Copy link</button>
-          <a href="{{ request_link }}" target="_blank" rel="noopener">Open &nearr;</a>
-        </span>
-        <span class="gk-muted" id="ag-request-missing"{% if not request_missing %} hidden{% endif %}>Blank: <span>{{ request_missing|join:", " }}</span></span>
-        <b>Agreement</b>
-        <span>
-          <a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" target="_blank">PDF</a>
-          {% if promoter_signed %}
-            <button type="button" class="gk-copy" data-link="{{ link }}">Copy link</button>
-            <a href="{{ link }}" target="_blank" rel="noopener">Open &nearr;</a>
-          {% endif %}
-        </span>
-      </div>
-      <article class="ag-text gk-card" id="ag-text">{{ text|safe }}</article>
+  </details>
+
+  <section>
+    <div class="ag-head">
+      <h2>Payment request</h2>
+      <span id="ag-request"{% if request_missing %} hidden{% endif %}>
+        <a class="gk-btn gk-btn-primary" href="{% url 'captable:request_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a>
+        <button type="button" class="gk-copy" data-link="{{ request_link }}">Copy link</button>
+      </span>
+      <span class="gk-muted" id="ag-request-missing"{% if not request_missing %} hidden{% endif %}>Blank: <span>{{ request_missing|join:", " }}</span></span>
+    </div>
+    <div id="ag-request-card">{{ request_html }}</div>
+  </section>
+
+  <section>
+    <div class="ag-head">
+      <h2>Agreement</h2>
+      <span>
+        <a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a>
+        {% if promoter_signed %}
+          <button type="button" class="gk-copy" data-link="{{ link }}">Copy link</button>
+        {% else %}
+          <a class="gk-btn" href="#sign">Sign</a>
+        {% endif %}
+      </span>
+    </div>
+    <div class="ag-paper">
+      <article class="ag-text" id="ag-text">{{ text|safe }}</article>
       {% include "captable/_agreement_signatures.html" %}
       {% if not promoter_signed %}
         <form method="post" class="ag-sign" id="sign" action="{% url 'captable:sign_agreement' org_slug=current_org.slug pk=a.pk %}">
@@ -101,7 +111,7 @@
         </form>
       {% endif %}
     </div>
-  </div>
+  </section>
 {% endblock %}
 {% block scripts %}
   {% if not promoter_signed %}<script src="{% static 'vendor/signature_pad.umd.min.js' %}"></script>{% endif %}

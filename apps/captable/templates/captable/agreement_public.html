@@ -6,7 +6,7 @@
   <p class="ag-refs"><a href="https://www.ycombinator.com/documents" target="_blank" rel="noopener">Y Combinator post-money SAFE &nearr;</a> <a href="https://github.com/Cooperation-org/govkit/blob/main/agreements/side-letter.md" target="_blank" rel="noopener">Workers.VC side letter &nearr;</a></p>
   {% include "captable/_agreement_signatures.html" %}
   <p class="ag-actions">
-    <a class="gk-btn" href="{% url 'agreement:pdf' token=a.token %}">PDF</a>
+    <a class="gk-btn" href="{% url 'agreement:pdf' token=a.token %}" download>Download PDF</a>
     {% if request_ready %}<a class="gk-btn" href="{% url 'agreement:request' token=a.token %}">Payment request</a>{% endif %}
   </p>
   {% if not complete %}

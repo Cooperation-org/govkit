@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -72,6 +73,26 @@ def _status(agreement):
         "sha": agreements.sha256(text),
         "missing": agreements.missing(agreement),
         "request_missing": agreements.request_missing(agreement),
+        "request_html": (
+            ""
+            if agreements.request_missing(agreement)
+            else render_to_string("captable/_payment_request.html", _request_context(agreement))
+        ),
+    }
+
+
+def _request_context(agreement):
+    payee = agreement.paid_to
+    return {
+        "a": agreement,
+        "ask": agreements.payment_request(agreement),
+        "payee": payee,
+        "logo": agreements.png_src(payee.logo) if payee.logo else "",
+        "ways": agreements.detail_lines(payee),
+        "share": agreements.share_text(agreement),
+        "reference": agreements.reference(agreement),
+        "today": timezone.localdate(),
+        "shared": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
     }
 
 
@@ -208,6 +229,10 @@ def request_pdf(request, org_slug, pk):
     return _request_file(request, _mine(request, pk))
 
 
+def _promoter(agreement):
+    return agreements.signature(agreement, SignerRole.PROMOTER).user
+
+
 def _shared(token):
     """An agreement by its private link: there once the promoter has signed it."""
     agreement = get_object_or_404(Agreement.objects.select_related("org"), token=token)
@@ -241,7 +266,7 @@ def public(request, token):
         except CapTableError as exc:
             error = str(exc)
         else:
-            notify_agreement_signed(agreement)
+            notify_agreement_signed(agreement, _promoter(agreement))
             return redirect("agreement:read", token=token)
     return _private(
         render(
@@ -268,25 +293,8 @@ def _asked(token):
 
 @never_cache
 def payment_request(request, token):
-    agreement = _asked(token)
-    payee = agreement.paid_to
-    return _private(
-        render(
-            request,
-            "captable/payment_request.html",
-            {
-                "a": agreement,
-                "ask": agreements.payment_request(agreement),
-                "payee": payee,
-                "logo": agreements.png_src(payee.logo) if payee.logo else "",
-                "ways": agreements.detail_lines(payee),
-                "share": agreements.share_text(agreement),
-                "reference": agreements.reference(agreement),
-                "today": timezone.localdate(),
-                "shared": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
-            },
-        )
-    )
+    context = _request_context(_asked(token))
+    return _private(render(request, "captable/payment_request.html", context))
 
 
 @never_cache

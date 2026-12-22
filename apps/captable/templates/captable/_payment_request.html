@@ -1,0 +1,51 @@
+{% load captable_fmt %}
+<article class="pr">
+  <header>
+    <div>{% if logo %}<img src="{{ logo }}" alt="{{ payee.name }}">{% endif %}</div>
+    <div><span class="pr-c">{{ payee.name }}</span>{% if payee.tax_id %}<br>TIN: {{ payee.tax_id }}{% endif %}{% if payee.website %}<br>{{ payee.website }}{% endif %}{% if payee.email %}<br>{{ payee.email }}{% endif %}{% if payee.phone %}<br>{{ payee.phone }}{% endif %}</div>
+    <div>{{ payee.address|linebreaksbr }}</div>
+  </header>
+  <h1>PAYMENT REQUEST</h1>
+  <section class="pr-meta">
+    <dl>
+      <dt>Request Date</dt><dd>{{ today|date:"d/M/Y" }}</dd>
+      <dt>Total</dt><dd>{{ ask.total|cents:a.currency }}</dd>
+      {% if ask.next %}<dt>{{ ask.due_label }}</dt><dd>{{ ask.next.amount|cents:a.currency }}</dd>{% endif %}
+    </dl>
+    <div><b>{{ a.investor_name }}</b>{% if a.investor_address %}<br>{{ a.investor_address }}{% endif %}{% if a.investor_email %}<br>{{ a.investor_email }}{% endif %}</div>
+  </section>
+  <table class="pr-items">
+    <thead><tr><th>Item</th><th>Description</th><th>Due</th><th class="pr-n">Amount</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="pr-c">SAFE investment</td>
+        <td colspan="3">
+          <dl>
+            <dt>Agreement</dt><dd>{% if shared %}<a href="{% url 'agreement:read' token=a.token %}">Pre-Incorporation Subscription Agreement</a>{% else %}Pre-Incorporation Subscription Agreement{% endif %}</dd>
+            <dt>Agreement date</dt><dd>{{ a.date|date:"d/M/Y" }}</dd>
+            <dt>Company</dt><dd>{% firstof a.corporate_name a.working_name %}</dd>
+            {% if a.valuation_cap %}
+              <dt>Post-money valuation cap</dt><dd>{{ a.valuation_cap|money:a.currency }}</dd>
+              <dt>Investor’s share</dt><dd>{{ share }}%</dd>
+            {% endif %}
+          </dl>
+        </td>
+      </tr>
+      {% for p in ask.payments %}
+        <tr><td></td><td>{% if ask.payments|length > 1 %}Payment {{ forloop.counter }}{% else %}Purchase Amount{% endif %}</td><td>{{ p.due|date:"d/M/Y"|default:"Now" }}</td><td class="pr-n">{{ p.amount|cents:a.currency }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <section class="pr-end">
+    <dl>
+      {% for label, value in ways %}<dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd>{% endfor %}
+      <dt>Reference</dt><dd>{{ reference }}</dd>
+    </dl>
+    <dl class="pr-totals">
+      <dt>Total</dt><dd>{{ ask.total|cents:a.currency }}</dd>
+      <dt>Paid to Date</dt><dd>{{ ask.paid|cents:a.currency }}</dd>
+      <dt>Balance</dt><dd>{{ ask.balance|cents:a.currency }}</dd>
+      {% if ask.next %}<dt><b>{{ ask.due_label }}</b></dt><dd><b>{{ ask.next.amount|cents:a.currency }}</b></dd>{% endif %}
+    </dl>
+  </section>
+</article>

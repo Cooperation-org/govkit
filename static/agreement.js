@@ -68,6 +68,7 @@
         if (sha) sha.value = d.sha;
         blanks("ag-missing", d.missing);
         blanks("ag-request-missing", d.request_missing);
+        document.getElementById("ag-request-card").innerHTML = d.request_html;
         document.getElementById("ag-request").hidden = !!d.request_missing.length;
       }).catch(function () {
         error.hidden = false;

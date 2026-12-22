@@ -157,11 +157,11 @@ def confirm_sponsor_pledge(pledge) -> None:
         logger.exception("sponsor-pledge confirmation failed (pledge=%s)", pledge.pk)
 
 
-def notify_agreement_signed(agreement) -> None:
+def notify_agreement_signed(agreement, promoter) -> None:
     """Tell the promoter the investor has signed. No-op without SMTP."""
     if not mail_configured():
         return
-    to = agreement.created_by.email if agreement.created_by_id else ""
+    to = promoter.email if promoter else ""
     if not to:
         return
     try:
