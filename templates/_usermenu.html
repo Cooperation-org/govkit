@@ -1,0 +1,12 @@
+{% if request.user.is_authenticated %}
+  <details class="gk-usermenu">
+    <summary>{{ request.user.get_short_name }}</summary>
+    <div class="gk-usermenu-pop">
+      <a href="{% url 'accounts:profile' %}">Profile</a>
+      <a href="{% url 'orgs:landing' %}">My orgs</a>
+      <a href="{% url 'accounts:logout' %}">Sign out</a>
+    </div>
+  </details>
+{% else %}
+  <a href="{% url 'accounts:login' %}">Sign in</a>
+{% endif %}

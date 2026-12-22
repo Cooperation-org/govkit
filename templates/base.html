@@ -14,6 +14,9 @@
 {% if cohort_nav_src %}
   <script src="{{ cohort_nav_src }}" defer></script>
   <cohort-nav{% if current_org %} data-org="{{ current_org.slug }}" data-org-name="{{ current_org.display_name }}"{% if current_org.calendar_url %} data-calendar-url="{{ current_org.calendar_url }}"{% endif %}{% if current_org.chat_url %} data-chat-url="{{ current_org.chat_url }}"{% endif %}{% if current_org.website %} data-site-url="{{ current_org.website }}"{% endif %}{% endif %}{% if accelerator_org_slug %} data-vc-org="{{ accelerator_org_slug }}"{% endif %} data-current="org"></cohort-nav>
+{% elif site_nav_src %}
+  <site-nav><span class="gk-user">{% include "_usermenu.html" %}</span></site-nav>
+  <script src="{{ site_nav_src }}"></script>
 {% else %}
 <header class="gk-header">
   <a class="gk-brand" href="{% url 'orgs:landing' %}">
@@ -29,18 +32,7 @@
     </svg>
     GovKit</a>
   <span class="gk-user">
-    {% if request.user.is_authenticated %}
-      <details class="gk-usermenu">
-        <summary>{{ request.user.get_short_name }}</summary>
-        <div class="gk-usermenu-pop">
-          <a href="{% url 'accounts:profile' %}">Profile</a>
-          <a href="{% url 'orgs:landing' %}">My orgs</a>
-          <a href="{% url 'accounts:logout' %}">Sign out</a>
-        </div>
-      </details>
-    {% else %}
-      <a href="{% url 'accounts:login' %}">Sign in</a>
-    {% endif %}
+    {% include "_usermenu.html" %}
   </span>
 </header>
 {% endif %}

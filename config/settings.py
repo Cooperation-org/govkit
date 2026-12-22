@@ -36,6 +36,7 @@ env = environ.Env(
     LOGIN_STRAIGHT_TO_LINKEDTRUST=(bool, False),
     GOVKIT_OPEN_TASKS_CACHE_SECONDS=(int, 60),
     COHORT_NAV_SRC=(str, ""),
+    SITE_NAV_SRC=(str, ""),
     COHORT_HOME_URL=(str, ""),
     COHORT_VIDEO_SRC=(str, ""),
     COHORT_FRONT_DOOR=(str, ""),
@@ -117,6 +118,9 @@ CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 # The cohort's thin cross-app menu (a <cohort-nav> script the doorway serves);
 # empty (default) mounts nothing — self-hosted GovKit stays standalone.
 COHORT_NAV_SRC = env("COHORT_NAV_SRC")
+# The bar across the org's own apps (<site-nav>, served by its HQ as embed/nav.js), on an
+# install outside the cohort. Empty mounts nothing.
+SITE_NAV_SRC = env("SITE_NAV_SRC")
 # Where the top bar's Home goes for everyone (HQ, once it exists). Empty sends
 # each person to their own team dash. Read by accounts/me, so changing it needs
 # no code change on any app that mounts the bar.
