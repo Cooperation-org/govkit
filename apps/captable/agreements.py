@@ -119,11 +119,16 @@ def _unsigned(payee):
 
 
 @transaction.atomic
-def add_payee(agreement, by=None) -> Payee:
-    payee = Payee.objects.create(org=agreement.org)
-    services._added(agreement.org, by, payee)
-    choose_payee(agreement, payee.pk, by=by)
+def add_payee(org, by=None) -> Payee:
+    payee = Payee.objects.create(org=org)
+    services._added(org, by, payee)
     return payee
+
+
+def _usual_payee(org):
+    """The newest payee with a way to pay, so a half-typed one never becomes the default."""
+    payees = Payee.objects.for_org(org)
+    return payees.exclude(details="").first() or payees.first()
 
 
 @transaction.atomic
@@ -353,14 +358,11 @@ def create(org, by=None) -> Agreement:
         founders_pool_pct=cfg.founders_pool_pct,
         currency=cfg.currency,
         created_by=by,
-        paid_to=Payee.objects.for_org(org).first(),
+        paid_to=_usual_payee(org) or add_payee(org, by=by),
     )
     _sync_payee(agreement)
     agreement.save()
     services._added(org, by, agreement)
-    if agreement.paid_to is None:
-        add_payee(agreement, by=by)
-        agreement.refresh_from_db()
     return agreement
 
 

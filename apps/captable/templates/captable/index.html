@@ -535,6 +535,7 @@
       {% endif %}
       <form method="post" action="{% url 'captable:add_agreement' org_slug=current_org.slug %}" class="gk-cap-row">
         {% csrf_token %}<button type="submit" class="gk-btn-quiet">New pre-incorporation agreement</button>
+        <a href="{% url 'captable:payment_info' org_slug=current_org.slug %}">Payment info</a>
       </form>
     </div>
   {% endif %}

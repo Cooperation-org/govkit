@@ -87,7 +87,7 @@ def test_from_draft_to_signed_by_two_links(org, client):
     assert Client().get(_public("read", a)).status_code == 404, "blanks keep a link shut"
     assert Client().get(_promoter(a)).status_code == 404
 
-    client.post(save, {"of": "payee", **PAYEE})
+    client.post(_url("save_payee", org, a.paid_to), PAYEE)
     saved = client.post(save, TERMS).json()
     assert saved["missing"] == [] and saved["request_missing"] == []
     assert "0.05% of the Company Capitalization" in saved["doc_html"]
@@ -195,6 +195,31 @@ def test_the_payee_is_typed_once(org):
 
 
 @pytest.mark.django_db
+def test_payment_info_has_its_own_page(org, client, user_factory, membership_factory):
+    a = _filled(org)
+    info = reverse("captable:payment_info", args=[org.slug])
+    save = _url("save_payee", org, a.paid_to)
+    assert "ABA 999888777" in client.get(info).content.decode()
+    assert info in client.get(reverse("captable:index", args=[org.slug])).content.decode()
+    ask = client.get(_url("agreement_request", org, a)).content.decode()
+    assert info in ask and 'name="ach"' not in ask
+    assert client.post(save, {"paypal": "pay@example.com"}).status_code == 200
+    assert client.post(save, {"email": "nope"}).status_code == 400
+    assert "pay@example.com" in Client().get(_public("request", a)).content.decode()
+
+    client.post(reverse("captable:add_payee", args=[org.slug]))
+    assert Payee.objects.count() == 2
+    assert agreements.create(org).paid_to == a.paid_to, "an empty payee is not the default"
+
+    user = user_factory(email="member@example.com")
+    membership_factory(org=org, user=user)
+    client.force_login(user)
+    assert client.get(info).status_code == 404
+    assert client.post(save, {"ach": "mine"}).status_code == 404
+    assert client.post(reverse("captable:add_payee", args=[org.slug])).status_code == 404
+
+
+@pytest.mark.django_db
 def test_a_signed_agreement_keeps_its_payee_text(org, client):
     a = _filled(org)
     _sign(client, _promoter(a), a)
@@ -208,6 +233,7 @@ def test_a_payee_of_another_org_is_refused(org, org_factory, client):
     other = Payee.objects.create(org=org_factory(slug="other", display_name="Other"), name="X")
     a = _filled(org)
     assert client.post(_url("save_agreement", org, a), {"paid_to": other.pk}).status_code == 400
+    assert client.post(_url("save_payee", org, other), {"ach": "mine"}).status_code == 404
 
 
 @pytest.mark.django_db
@@ -292,7 +318,7 @@ def test_a_plain_member_sees_no_agreements(org, client, user_factory, membership
     client.force_login(user)
     for name in ("agreement", "agreement_request", "agreement_pdf", "request_pdf"):
         assert client.get(_url(name, org, a)).status_code == 404
-    for name in ("save_agreement", "add_payment", "add_payee", "unsign_agreement"):
+    for name in ("save_agreement", "add_payment", "unsign_agreement"):
         assert client.post(_url(name, org, a), {"name": "x"}).status_code == 404
     index = client.get(reverse("captable:index", args=[org.slug])).content.decode()
     assert 'id="agreements"' not in index

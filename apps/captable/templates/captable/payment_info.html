@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Payment info — {{ current_org.display_name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'agreement.css' %}">{% endblock %}
+{% block content %}
+  <p><a href="{% url 'captable:index' org_slug=current_org.slug %}#agreements">&larr; Cap table</a></p>
+  <div class="ag-head"><h1>Payment info</h1><span class="gk-muted">On every payment request</span></div>
+  <p class="gk-error" id="ag-error" role="alert" hidden></p>
+  {% for payee, methods in payees %}
+    <div class="ag-fields" data-save="{% url 'captable:save_payee' org_slug=current_org.slug pk=payee.pk %}">
+      {% csrf_token %}
+      <fieldset>
+        <legend>Paid to</legend>
+        <label>Name <input name="name" value="{{ payee.name }}"></label>
+        <label>Address <textarea name="address" rows="3">{{ payee.address }}</textarea></label>
+        <label>Tax ID <input name="tax_id" value="{{ payee.tax_id }}"></label>
+        <label>Email <input type="email" name="email" value="{{ payee.email }}"></label>
+        <label>Phone <input name="phone" value="{{ payee.phone }}"></label>
+        <label>Website <input name="website" value="{{ payee.website }}"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Ways to pay</legend>
+        {% for key, label, value in methods %}
+          <label>{{ label }}{% if key == "ach" or key == "wire" %}: bank, routing number, account number{% elif key == "zelle" %}: phone number or email{% elif key == "paypal" %}: email{% elif key == "usdc" %}: wallet address{% elif key == "check" %}: mail to{% endif %} <textarea name="{{ key }}" rows="{% if key == 'ach' or key == 'wire' %}3{% else %}1{% endif %}" autocomplete="off">{{ value }}</textarea></label>
+        {% endfor %}
+      </fieldset>
+    </div>
+  {% endfor %}
+  <form method="post" action="{% url 'captable:add_payee' org_slug=current_org.slug %}">
+    {% csrf_token %}<button type="submit" class="gk-btn-quiet">New payee</button>
+  </form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'agreement.js' %}"></script>{% endblock %}

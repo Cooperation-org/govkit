@@ -114,26 +114,56 @@ def detail(request, org_slug, pk):
 @login_required
 @never_cache
 def request_page(request, org_slug, pk):
-    """The payment request by itself, with the payments and who is paid."""
+    """The payment request by itself, with its payments."""
     agreement = _mine(request, pk)
-    payee = agreement.paid_to
-    details = agreements.details(payee)
     return render(
         request,
         "captable/agreement_request.html",
         {
             **_request_status(agreement),
             "a": agreement,
-            "payee": payee,
             "payees": Payee.objects.for_org(request.org),
-            "methods": [
-                (key, label, details.get(key, "")) for key, label in agreements.PAYMENT_METHODS
-            ],
             "payments": agreement.payments.all(),
             "signed": agreement.signatures.exists(),
             "request_link": _link(request, "request", agreement),
         },
     )
+
+
+@login_required
+@never_cache
+def payment_info(request, org_slug):
+    """Who is paid and how: typed once, on every payment request of the org."""
+    if not is_cap_admin(request):
+        raise Http404
+    payees = []
+    for payee in Payee.objects.for_org(request.org):
+        have = agreements.details(payee)
+        methods = [(key, label, have.get(key, "")) for key, label in agreements.PAYMENT_METHODS]
+        payees.append((payee, methods))
+    return render(request, "captable/payment_info.html", {"payees": payees})
+
+
+@login_required
+@require_POST
+def save_payee(request, org_slug, pk):
+    if not is_cap_admin(request):
+        raise Http404
+    payee = get_object_or_404(Payee.objects.for_org(request.org), pk=pk)
+    try:
+        agreements.update_payee(payee, request.POST.dict(), by=request.user)
+    except CapTableError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    return JsonResponse({})
+
+
+@login_required
+@require_POST
+def add_payee(request, org_slug):
+    if not is_cap_admin(request):
+        raise Http404
+    agreements.add_payee(request.org, by=request.user)
+    return redirect("captable:payment_info", org_slug=org_slug)
 
 
 def _link(request, name, agreement):
@@ -143,14 +173,11 @@ def _link(request, name, agreement):
 @login_required
 @require_POST
 def save(request, org_slug, pk):
-    """One field as it is left: of the agreement, its payee or one of its payments."""
+    """One field as it is left: of the agreement or one of its payments."""
     agreement = _mine(request, pk)
     data, by = request.POST.dict(), request.user
-    of = data.get("of")
     try:
-        if of == "payee":
-            agreements.update_payee(agreement.paid_to, data, by=by)
-        elif of == "payment":
+        if data.get("of") == "payment":
             payment = get_object_or_404(agreement.payments, pk=data.get("id"))
             agreements.update_payment(payment, data, by=by)
         elif "paid_to" in data:
@@ -198,11 +225,6 @@ def add_payment(request, agreement):
 def delete_payment(request, agreement, payment_pk):
     payment = get_object_or_404(agreement.payments, pk=payment_pk)
     agreements.delete_payment(payment, by=request.user)
-
-
-@_then("captable:agreement_request")
-def add_payee(request, agreement):
-    agreements.add_payee(agreement, by=request.user)
 
 
 @_then("captable:agreement")

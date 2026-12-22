@@ -26,9 +26,8 @@
     pad.addEventListener("beginStroke", function () { canvas.parentNode.classList.remove("ag-empty"); });
   }
 
-  var fields = document.querySelector(".ag-fields");
-  if (!fields) return;
-  var csrf = fields.querySelector("[name=csrfmiddlewaretoken]").value;
+  if (!document.querySelector(".ag-fields")) return;
+  var csrf = document.querySelector("[name=csrfmiddlewaretoken]").value;
   var error = document.getElementById("ag-error");
   var queue = Promise.resolve();
   function openTarget() {
@@ -37,7 +36,7 @@
     if (!fold) return;
     fold.open = true;
     target.scrollIntoView();
-    var first = target.querySelector("input, textarea");
+    var first = target.querySelector("input, textarea, select, a");
     if (first) first.focus();
   }
   window.addEventListener("hashchange", openTarget);
@@ -48,8 +47,10 @@
     el.hidden = !list.length;
     el.querySelector("span").textContent = list.join(", ");
   }
-  fields.addEventListener("change", function (e) {
+  document.addEventListener("change", function (e) {
     var input = e.target;
+    var fields = input.closest(".ag-fields");
+    if (!fields) return;
     var group = input.closest("[data-of]");
     var body = new FormData();
     if (group) {
@@ -74,6 +75,7 @@
           document.getElementById("ag-signers").innerHTML = d.signers_html;
           return;
         }
+        if (!document.getElementById("ag-request-card")) return;
         blanks("ag-request-missing", d.request_missing);
         document.getElementById("ag-request-card").innerHTML = d.request_html;
         document.getElementById("ag-request").hidden = !!d.request_missing.length;
