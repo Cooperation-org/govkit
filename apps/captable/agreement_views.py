@@ -2,17 +2,20 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.commons.mail import notify_agreement_signed
 
 from . import agreements
+from . import pdf as documents
 from .api import is_cap_admin
-from .models import Agreement, SignerRole
+from .models import Agreement, Payee, SignerRole
 from .services import CapTableError
 
 
@@ -39,7 +42,7 @@ def _context(agreement):
             {
                 "role": label,
                 "sig": sig,
-                "src": agreements.drawn_src(sig) if sig else "",
+                "src": agreements.png_src(sig.drawn) if sig else "",
             }
             for role, label in (
                 (SignerRole.INVESTOR, "Investor"),
@@ -48,7 +51,7 @@ def _context(agreement):
             for sig in [agreements.signature(agreement, role)]
         ],
         "complete": agreements.is_complete(agreement),
-        "wire_ready": agreements.wire_ready(agreement),
+        "request_ready": not agreements.request_missing(agreement),
     }
 
 
@@ -61,77 +64,148 @@ def add(request, org_slug):
     return redirect("captable:agreement", org_slug=org_slug, pk=agreement.pk)
 
 
+def _status(agreement):
+    """What the page shows about an agreement after any change to it."""
+    text = agreements.current_text(agreement)
+    return {
+        "text": text,
+        "sha": agreements.sha256(text),
+        "missing": agreements.missing(agreement),
+        "request_missing": agreements.request_missing(agreement),
+    }
+
+
 @login_required
 @never_cache
 def detail(request, org_slug, pk):
     agreement = _mine(request, pk)
-    details = agreements.wire_details(agreement)
+    payee = agreement.paid_to
+    details = agreements.details(payee)
     return render(
         request,
         "captable/agreement.html",
         {
             **_context(agreement),
-            "missing": agreements.missing(agreement),
-            "wire_fields": [
-                (f"wire_{key}", label, details.get(key, ""))
-                for key, label in agreements.WIRE_FIELDS
+            **_status(agreement),
+            "payee": payee,
+            "payees": Payee.objects.for_org(request.org),
+            "logo": agreements.png_src(payee.logo) if payee and payee.logo else "",
+            "methods": [
+                (key, label, details.get(key, "")) for key, label in agreements.PAYMENT_METHODS
             ],
+            "payments": agreement.payments.all(),
             "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
-            "wire_link": request.build_absolute_uri(
-                reverse("agreement:wire", args=[agreement.token])
-            ),
-            "link": request.build_absolute_uri(reverse("agreement:read", args=[agreement.token])),
+            "link": _link(request, "read", agreement),
+            "request_link": _link(request, "request", agreement),
         },
     )
+
+
+def _link(request, name, agreement):
+    return request.build_absolute_uri(reverse(f"agreement:{name}", args=[agreement.token]))
 
 
 @login_required
 @require_POST
 def save(request, org_slug, pk):
-    """One field as it is left; answers with the agreement as it now reads."""
+    """One field as it is left: of the agreement, its payee or one of its payments."""
     agreement = _mine(request, pk)
+    data, by = request.POST.dict(), request.user
+    of = data.get("of")
     try:
-        agreement = agreements.update(agreement, request.POST.dict(), by=request.user)
+        if of == "payee":
+            agreements.update_payee(agreement.paid_to, data, logo=request.FILES.get("logo"), by=by)
+        elif of == "payment":
+            payment = get_object_or_404(agreement.payments, pk=data.get("id"))
+            agreements.update_payment(payment, data, by=by)
+        elif "paid_to" in data:
+            agreements.choose_payee(agreement, data["paid_to"], by=by)
+        else:
+            agreements.update(agreement, data, by=by)
     except CapTableError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
-    text = agreements.current_text(agreement)
-    return JsonResponse(
-        {
-            "text": text,
-            "sha": agreements.sha256(text),
-            "missing": agreements.missing(agreement),
-            "wire_ready": agreements.wire_ready(agreement),
-        }
+    return JsonResponse(_status(_mine(request, pk)))
+
+
+def _then_back(fn):
+    """POST, admin only, back to the agreement page; a refusal comes back as a message."""
+
+    @login_required
+    @require_POST
+    def wrapped(request, org_slug, pk, **kwargs):
+        try:
+            fn(request, _mine(request, pk), **kwargs)
+        except CapTableError as exc:
+            messages.error(request, str(exc))
+        return redirect("captable:agreement", org_slug=org_slug, pk=pk)
+
+    return wrapped
+
+
+@_then_back
+def add_payment(request, agreement):
+    agreements.add_payment(agreement, by=request.user)
+
+
+@_then_back
+def delete_payment(request, agreement, payment_pk):
+    payment = get_object_or_404(agreement.payments, pk=payment_pk)
+    agreements.delete_payment(payment, by=request.user)
+
+
+@_then_back
+def add_payee(request, agreement):
+    agreements.add_payee(agreement, by=request.user)
+
+
+@_then_back
+def sign(request, agreement):
+    agreements.sign(
+        agreement,
+        SignerRole.PROMOTER,
+        request.POST.get("drawn", ""),
+        sha=request.POST.get("sha", ""),
+        by=request.user,
+        ip=_ip(request),
+        user_agent=request.META.get("HTTP_USER_AGENT", ""),
     )
 
 
-@login_required
-@require_POST
-def sign(request, org_slug, pk):
-    agreement = _mine(request, pk)
-    try:
-        agreements.sign(
-            agreement,
-            SignerRole.PROMOTER,
-            request.POST.get("drawn", ""),
-            sha=request.POST.get("sha", ""),
-            by=request.user,
-            ip=_ip(request),
-            user_agent=request.META.get("HTTP_USER_AGENT", ""),
-        )
-    except CapTableError as exc:
-        messages.error(request, str(exc))
-    return redirect("captable:agreement", org_slug=org_slug, pk=pk)
+@_then_back
+def unsign(request, agreement):
+    agreements.unsign(agreement, by=request.user)
+
+
+def _file(data, name):
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="{name}"'
+    return _private(response)
+
+
+def _agreement_file(agreement):
+    who = slugify(agreement.investor_name) or "draft"
+    return _file(documents.agreement(agreement), f"agreement-{who}.pdf")
+
+
+def _request_file(request, agreement):
+    if agreements.request_missing(agreement):
+        raise Http404
+    signed = agreements.signature(agreement, SignerRole.PROMOTER)
+    url = _link(request, "read", agreement) if signed else ""
+    who = slugify(agreement.investor_name)
+    return _file(documents.payment_request(agreement, url), f"payment-request-{who}.pdf")
 
 
 @login_required
-@require_POST
-def unsign(request, org_slug, pk):
-    try:
-        agreements.unsign(_mine(request, pk), by=request.user)
-    except CapTableError as exc:
-        messages.error(request, str(exc))
-    return redirect("captable:agreement", org_slug=org_slug, pk=pk)
+@never_cache
+def pdf(request, org_slug, pk):
+    return _agreement_file(_mine(request, pk))
+
+
+@login_required
+@never_cache
+def request_pdf(request, org_slug, pk):
+    return _request_file(request, _mine(request, pk))
 
 
 def _shared(token):
@@ -168,8 +242,7 @@ def public(request, token):
             error = str(exc)
         else:
             notify_agreement_signed(agreement)
-            page = "wire" if agreements.wire_ready(agreement) else "read"
-            return redirect(f"agreement:{page}", token=token)
+            return redirect("agreement:read", token=token)
     return _private(
         render(
             request,
@@ -181,18 +254,41 @@ def public(request, token):
 
 
 @never_cache
-def wire(request, token):
-    agreement = get_object_or_404(Agreement.objects.select_related("org"), token=token)
-    if not agreements.wire_ready(agreement):
+def public_pdf(request, token):
+    return _agreement_file(_shared(token))
+
+
+def _asked(token):
+    """An agreement whose payment request is ready to pay. No signature needed."""
+    agreement = get_object_or_404(Agreement.objects.select_related("org", "paid_to"), token=token)
+    if agreements.request_missing(agreement):
         raise Http404
+    return agreement
+
+
+@never_cache
+def payment_request(request, token):
+    agreement = _asked(token)
+    payee = agreement.paid_to
     return _private(
         render(
             request,
-            "captable/wire.html",
+            "captable/payment_request.html",
             {
                 "a": agreement,
-                "lines": agreements.wire_lines(agreement),
+                "ask": agreements.payment_request(agreement),
+                "payee": payee,
+                "logo": agreements.png_src(payee.logo) if payee.logo else "",
+                "ways": agreements.detail_lines(payee),
+                "share": agreements.share_text(agreement),
+                "reference": agreements.reference(agreement),
+                "today": timezone.localdate(),
                 "shared": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
             },
         )
     )
+
+
+@never_cache
+def public_request_pdf(request, token):
+    return _request_file(request, _asked(token))

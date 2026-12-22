@@ -34,10 +34,21 @@
   var blank = document.getElementById("ag-missing");
   var queue = Promise.resolve();
   var pending = 0;
+  function blanks(id, list) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.hidden = !list.length;
+    el.querySelector("span").textContent = list.join(", ");
+  }
   fields.addEventListener("change", function (e) {
     var input = e.target;
-    var body = new URLSearchParams();
-    body.set(input.name, input.value);
+    var group = input.closest("[data-of]");
+    var body = new FormData();
+    if (group) {
+      body.set("of", group.dataset.of);
+      if (group.dataset.id) body.set("id", group.dataset.id);
+    }
+    body.set(input.name, input.type === "file" ? input.files[0] : input.value);
     pending += 1;
     if (submit) submit.disabled = true;
     queue = queue.then(function () {
@@ -51,14 +62,13 @@
         error.hidden = !d.error;
         error.textContent = d.error || "";
         if (d.error) return;
+        if ("reload" in input.dataset) { location.reload(); return; }
         document.getElementById("ag-text").innerHTML = d.text;
         var sha = document.getElementById("id_sha");
         if (sha) sha.value = d.sha;
-        document.getElementById("ag-wire").hidden = !d.wire_ready;
-        if (blank) {
-          blank.hidden = !d.missing.length;
-          blank.querySelector("span").textContent = d.missing.join(", ");
-        }
+        blanks("ag-missing", d.missing);
+        blanks("ag-request-missing", d.request_missing);
+        document.getElementById("ag-request").hidden = !!d.request_missing.length;
       }).catch(function () {
         error.hidden = false;
         error.textContent = "Not saved: " + input.parentNode.firstChild.textContent.trim();

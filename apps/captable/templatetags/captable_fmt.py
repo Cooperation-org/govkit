@@ -20,6 +20,14 @@ def money(value, currency="USD"):
 
 
 @register.filter
+def cents(value, currency="USD"):
+    """$1,000.00: a bill always shows its cents."""
+    text = f"{Decimal(value):,.2f}"
+    sym = SYMBOLS.get(currency)
+    return f"{sym}{text}" if sym else f"{text} {currency}"
+
+
+@register.filter
 def plain(value):
     """A Decimal for an <input type=number>: no trailing zeros, never exponent form."""
     if value is None:

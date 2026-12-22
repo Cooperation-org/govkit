@@ -373,6 +373,29 @@ def _agreement_token():
     return secrets.token_urlsafe(32)
 
 
+class Payee(OrgScoped):
+    """Who receives an investor's money: the letterhead and payment details on every
+    payment request of the org, typed once."""
+
+    name = models.CharField(max_length=200, blank=True)
+    tax_id = models.CharField(max_length=40, blank=True)
+    website = models.CharField(max_length=200, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    address = models.TextField(max_length=300, blank=True)
+    # A PNG. In the database: it goes on documents, not on a web page.
+    logo = models.BinaryField(null=True, blank=True)
+    # {key: text} for apps.captable.agreements.PAYMENT_METHODS, as JSON, encrypted at rest.
+    details = EncryptedTextField(blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"Payee({self.org.slug}, {self.name})"
+
+
 class Agreement(OrgScoped):
     """A pre-incorporation subscription agreement with one investor, signed here.
 
@@ -397,14 +420,19 @@ class Agreement(OrgScoped):
         max_digits=5, decimal_places=2, default=DEFAULT_FOUNDERS_POOL_PCT
     )
     currency = models.CharField(max_length=3, default="USD")
+    # Whose letterhead and payment details the payment request carries. ``payee`` and
+    # ``payment_method`` are what the agreement says, read from it until someone signs.
+    paid_to = models.ForeignKey(
+        Payee, null=True, blank=True, on_delete=models.PROTECT, related_name="agreements"
+    )
     payment_method = models.CharField(max_length=100, blank=True)
     payee = models.CharField(max_length=200, blank=True)
-    # The wire instructions (apps.captable.agreements.WIRE_FIELDS) as JSON, encrypted at
-    # rest. Shown on the investor's private wire link; never in an event or export.
+    # UNUSED since 0010: payment details are on the Payee. Kept because the column exists.
     wire = EncryptedTextField(blank=True, editable=False)
     text = models.TextField(blank=True, editable=False)
     text_sha256 = models.CharField(max_length=64, blank=True, editable=False)
-    received_on = models.DateField(null=True, blank=True)
+    # UNUSED since 0010: each AgreementPayment has its own. Kept because the column exists.
+    received_on = models.DateField(null=True, blank=True, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -415,6 +443,25 @@ class Agreement(OrgScoped):
 
     def __str__(self):
         return f"Agreement({self.org.slug}, {self.investor_name})"
+
+
+class AgreementPayment(models.Model):
+    """One payment of the purchase amount: $300 now, $700 on January 1. An agreement with
+    none is paid all at once. Separate from the signatures: neither waits for the other."""
+
+    agreement = models.ForeignKey(Agreement, on_delete=models.CASCADE, related_name="payments")
+    # Blank means now.
+    due = models.DateField(null=True, blank=True)
+    amount = models.DecimalField(
+        max_digits=18, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+    )
+    received_on = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = [models.F("due").asc(nulls_first=True), "id"]
+
+    def __str__(self):
+        return f"AgreementPayment({self.agreement_id}, {self.amount})"
 
 
 class SignerRole(models.TextChoices):

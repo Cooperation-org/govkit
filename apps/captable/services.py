@@ -59,6 +59,7 @@ from apps.pie.services import HOLDER_SPONSOR, compute_pie
 from .models import (
     DEFAULT_FOUNDERS_POOL_PCT,
     Agreement,
+    AgreementPayment,
     CapTableEvent,
     CapTableSettings,
     CompanyDocument,
@@ -69,6 +70,7 @@ from .models import (
     FranchiseTaxYear,
     Instrument,
     Investment,
+    Payee,
     Round,
     Scope,
     Stage,
@@ -440,6 +442,8 @@ OBJECT_TYPES = {
     FranchiseTaxYear: "franchise_tax_year",
     CompanyDocument: "document",
     Agreement: "agreement",
+    AgreementPayment: "payment",
+    Payee: "payee",
 }
 # Members read the history, so an agreement's contact details stay out of it.
 _SNAP_SKIP = (
@@ -449,6 +453,8 @@ _SNAP_SKIP = (
     "promoter_address",
     "investor_address",
     "investor_email",
+    "tax_id",
+    "logo",
 )
 
 
@@ -475,6 +481,8 @@ def _label(obj) -> str:
         return obj.title
     if isinstance(obj, Agreement):
         return obj.investor_name
+    if isinstance(obj, AgreementPayment):
+        return obj.agreement.investor_name
     return getattr(obj, "name", "") or ""
 
 
@@ -1110,8 +1118,11 @@ def offering(org):
     target_pct = (target / post * HUNDRED) if (target and post) else None
     founders_pct = HUNDRED - (target_pct or ZERO)
     holders = [
-        {"label": ln.label, "pie_share_pct": ln.pie_share_pct,
-         "pct_after": ln.pie_share_pct * founders_pct / HUNDRED}
+        {
+            "label": ln.label,
+            "pie_share_pct": ln.pie_share_pct,
+            "pct_after": ln.pie_share_pct * founders_pct / HUNDRED,
+        }
         for ln in compute_cap_table(org).lines
         if ln.kind in (KIND_FOUNDER, KIND_SPONSOR) and ln.pie_share_pct
     ]
@@ -1125,7 +1136,9 @@ def offering(org):
         "target_pct": target_pct,
         "founders_pool_pct": cfg.founders_pool_pct,
         "investor_side_pct": HUNDRED - cfg.founders_pool_pct,
-        "investor_side_value": (post * (HUNDRED - cfg.founders_pool_pct) / HUNDRED) if post else None,
+        "investor_side_value": (
+            (post * (HUNDRED - cfg.founders_pool_pct) / HUNDRED) if post else None
+        ),
         "stage": Stage(cfg.stage).label,
         "currency": cfg.currency,
         "legal_name": cfg.legal_name,

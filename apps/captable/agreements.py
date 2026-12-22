@@ -1,10 +1,11 @@
 """
-Pre-incorporation subscription agreements: fill in, sign, countersign, send wire instructions.
+Pre-incorporation subscription agreements and the payment requests that go with them.
 
     draft  ->  promoter signs (text frozen, hashed)  ->  investor signs the same hash
 
-The wire instructions are a second private link, live once the payment details are filled
-in. Paying and signing never wait for each other.
+The payment request is a second private link and PDF, laid out like an invoice: the payee's
+letterhead and payment details (typed once, on the Payee) and the payment schedule. Paying
+and signing never wait for each other.
 
 The signature method is the one cooperation.org/letters uses (repo ``act``, app
 ``letters``): a drawn signature kept as a PNG with the name, the time and the IP address.
@@ -13,8 +14,12 @@ The signature method is the one cooperation.org/letters uses (repo ``act``, app
 import base64
 import binascii
 import hashlib
+import io
 import json
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
+from typing import Optional
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
@@ -23,8 +28,16 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from . import services
-from .models import Agreement, AgreementSignature, EventKind, SignerRole
+from .models import (
+    Agreement,
+    AgreementPayment,
+    AgreementSignature,
+    EventKind,
+    Payee,
+    SignerRole,
+)
 from .services import CapTableError
+from .templatetags.captable_fmt import money
 
 MAX_DRAWN_BYTES = 200_000
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -37,21 +50,16 @@ TEXT_FIELDS = (
     "investor_name",
     "investor_address",
     "investor_email",
-    "payment_method",
-    "payee",
 )
 MONEY_FIELDS = ("purchase_amount", "valuation_cap")
-# What a US or international wire needs, in the order a bank's form asks for it.
-WIRE_FIELDS = (
-    ("bank_name", "Beneficiary bank"),
-    ("bank_address", "Bank address"),
-    ("routing_number", "Routing number (ABA)"),
-    ("swift", "SWIFT / BIC"),
-    ("account_name", "Beneficiary (account name)"),
-    ("beneficiary_address", "Beneficiary address"),
-    ("account_number", "Account number"),
-    ("other", "Other payment details"),
-    ("phone", "Phone to confirm these details"),
+PAYEE_FIELDS = ("name", "tax_id", "website", "email", "phone", "address")
+PAYMENT_METHODS = (
+    ("ach", "ACH transfer"),
+    ("wire", "Wire transfer"),
+    ("zelle", "Zelle"),
+    ("paypal", "PayPal"),
+    ("usdc", "USDC"),
+    ("check", "Check"),
 )
 REQUIRED = (
     ("working_name", "Working name"),
@@ -59,19 +67,11 @@ REQUIRED = (
     ("investor_name", "Investor name"),
     ("purchase_amount", "Purchase amount"),
     ("valuation_cap", "Valuation cap"),
-    ("payment_method", "Payment method"),
     ("payee", "Paid to"),
+    ("payment_method", "Payment details"),
 )
-
-
-def wire_details(agreement) -> dict:
-    return json.loads(agreement.wire) if agreement.wire else {}
-
-
-def wire_lines(agreement):
-    """[(label, value)] for the fields that are filled in."""
-    details = wire_details(agreement)
-    return [(label, details[key]) for key, label in WIRE_FIELDS if details.get(key)]
+MAX_LOGO_BYTES = 10 * 1024 * 1024
+LOGO_PX = 600
 
 
 def missing(agreement) -> list:
@@ -79,30 +79,227 @@ def missing(agreement) -> list:
     return [label for key, label in REQUIRED if not getattr(agreement, key)]
 
 
-def wire_ready(agreement) -> bool:
-    """The wire instructions stand on their own: they never wait for a signature."""
-    details = wire_details(agreement)
-    account = details.get("account_number") and (
-        details.get("routing_number") or details.get("swift")
+# --------------------------------------------------------------------------- #
+# The payee.
+# --------------------------------------------------------------------------- #
+def details(payee) -> dict:
+    return json.loads(payee.details) if payee and payee.details else {}
+
+
+def detail_lines(payee):
+    """[(label, text)] for the ways to pay that are filled in."""
+    have = details(payee)
+    return [(label, have[key]) for key, label in PAYMENT_METHODS if have.get(key)]
+
+
+def _methods_text(payee) -> str:
+    """ "ACH transfer, Zelle or PayPal", as the agreement's payment clause reads."""
+    labels = [label for label, _ in detail_lines(payee)]
+    return " or ".join(filter(None, [", ".join(labels[:-1]), *labels[-1:]]))
+
+
+def _sync_payee(agreement):
+    agreement.payee = agreement.paid_to.name if agreement.paid_to_id else ""
+    agreement.payment_method = _methods_text(agreement.paid_to)
+
+
+def _unsigned(payee):
+    return payee.agreements.filter(signatures__isnull=True)
+
+
+@transaction.atomic
+def add_payee(agreement, by=None) -> Payee:
+    payee = Payee.objects.create(org=agreement.org)
+    services._added(agreement.org, by, payee)
+    choose_payee(agreement, payee.pk, by=by)
+    return payee
+
+
+@transaction.atomic
+def choose_payee(agreement, payee_id, by=None) -> Agreement:
+    agreement = _locked(agreement)
+    if agreement.signatures.exists():
+        raise CapTableError("The agreement is signed. Remove your signature to change it.")
+    payee = Payee.objects.for_org(agreement.org).filter(pk=payee_id or None).first()
+    if payee is None:
+        raise CapTableError("That payee is not in this org.")
+    before = services._snap(agreement)
+    agreement.paid_to = payee
+    _sync_payee(agreement)
+    agreement.save()
+    services._record(
+        agreement.org, by, EventKind.UPDATE, agreement, before, services._snap(agreement)
     )
-    return bool(
-        agreement.investor_name
-        and agreement.purchase_amount
-        and agreement.payee
-        and (account or details.get("other"))
+    return agreement
+
+
+@transaction.atomic
+def update_payee(payee, data, logo=None, by=None) -> Payee:
+    payee = Payee.objects.select_for_update().get(pk=payee.pk)
+    before = services._snap(payee)
+    for key in PAYEE_FIELDS:
+        if key in data:
+            setattr(payee, key, _text(Payee, key, data[key]))
+    have = details(payee)
+    for key, _ in PAYMENT_METHODS:
+        if key in data:
+            have[key] = str(data[key]).replace("\r\n", "\n").strip()[:500]
+    payee.details = json.dumps({k: v for k, v in have.items() if v}) if any(have.values()) else ""
+    if logo is not None:
+        payee.logo = _logo(logo)
+    payee.save()
+    for agreement in _unsigned(payee).select_related("paid_to"):
+        _sync_payee(agreement)
+        agreement.save(update_fields=["payee", "payment_method"])
+    services._record(payee.org, by, EventKind.UPDATE, payee, before, services._snap(payee))
+    return payee
+
+
+def _logo(upload) -> bytes:
+    from PIL import Image
+
+    if upload.size > MAX_LOGO_BYTES:
+        raise CapTableError("That logo is over 10MB.")
+    try:
+        image = Image.open(upload, formats=("PNG", "JPEG", "WEBP"))
+        image.load()
+    except Exception:
+        raise CapTableError("Use a PNG, JPEG or WebP logo.")
+    image = image.convert("RGBA")
+    image.thumbnail((LOGO_PX, LOGO_PX))
+    out = io.BytesIO()
+    image.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+# --------------------------------------------------------------------------- #
+# The payments and the payment request.
+# --------------------------------------------------------------------------- #
+def scheduled(agreement) -> Decimal:
+    return sum((p.amount for p in agreement.payments.all()), services.ZERO)
+
+
+@transaction.atomic
+def add_payment(agreement, by=None) -> AgreementPayment:
+    """A new row holds what the schedule has not covered yet."""
+    agreement = _locked(agreement)
+    if not agreement.purchase_amount:
+        raise CapTableError("Enter the purchase amount first.")
+    rest = agreement.purchase_amount - scheduled(agreement)
+    if rest <= 0:
+        raise CapTableError("The payments already add up to the purchase amount.")
+    payment = AgreementPayment.objects.create(agreement=agreement, amount=rest)
+    services._added(agreement.org, by, payment)
+    return payment
+
+
+@transaction.atomic
+def update_payment(payment, data, by=None) -> AgreementPayment:
+    payment = AgreementPayment.objects.select_for_update().get(pk=payment.pk)
+    before = services._snap(payment)
+    if "amount" in data:
+        payment.amount = _amount(data["amount"])
+        if payment.amount is None:
+            raise CapTableError("A payment needs an amount.")
+    for key in ("due", "received_on"):
+        if key in data:
+            setattr(payment, key, services._date(data[key]))
+    payment.save()
+    services._record(
+        payment.agreement.org, by, EventKind.UPDATE, payment, before, services._snap(payment)
     )
+    return payment
+
+
+@transaction.atomic
+def delete_payment(payment, by=None):
+    if payment.received_on:
+        raise CapTableError("That payment is received.")
+    services._deleted(payment.agreement.org, by, payment)
+
+
+@dataclass
+class PaymentRequest:
+    payments: list
+    total: Decimal
+    paid: Decimal
+    next: Optional[object]
+
+    @property
+    def balance(self) -> Decimal:
+        return self.total - self.paid
+
+    @property
+    def due_label(self) -> str:
+        """The first payment not yet in: due now, or on its date."""
+        if self.next is None:
+            return ""
+        if self.next.due is None or self.next.due <= timezone.localdate():
+            return "Due Now"
+        return f"Due {day(self.next.due)}"
+
+
+def payment_request(agreement) -> PaymentRequest:
+    payments = list(agreement.payments.all()) or [
+        SimpleNamespace(due=None, amount=agreement.purchase_amount, received_on=None)
+    ]
+    return PaymentRequest(
+        payments=payments,
+        total=agreement.purchase_amount,
+        paid=sum((p.amount for p in payments if p.received_on), services.ZERO),
+        next=next((p for p in payments if not p.received_on), None),
+    )
+
+
+def request_missing(agreement) -> list:
+    """What the payment request still needs. A signature is never on this list."""
+    out = [
+        label
+        for key, label in REQUIRED
+        if key in ("investor_name", "purchase_amount", "payee", "payment_method")
+        and not getattr(agreement, key)
+    ]
+    total = scheduled(agreement)
+    if total and agreement.purchase_amount and total != agreement.purchase_amount:
+        cur = agreement.currency
+        out.append(
+            f"Payments add up to {money(total, cur)} of {money(agreement.purchase_amount, cur)}"
+        )
+    return out
+
+
+def reference(agreement) -> str:
+    return f"{agreement.investor_name}, {agreement.working_name}"
+
+
+def day(value) -> str:
+    return f"{value:%d/%b/%Y}" if value else ""
+
+
+def listed(org):
+    rows = list(Agreement.objects.for_org(org).prefetch_related("signatures", "payments"))
+    for a in rows:
+        a.received = (
+            sum((p.amount for p in a.payments.all() if p.received_on), services.ZERO) or None
+        )
+    return rows
+
+
+# --------------------------------------------------------------------------- #
+# The agreement.
+# --------------------------------------------------------------------------- #
+def share_text(agreement) -> str:
+    amount, cap = agreement.purchase_amount, agreement.valuation_cap
+    share = format((amount / cap * 100).normalize(), "f") if amount and cap else ""
+    return share[: share.index(".") + 5] if "." in share else share
 
 
 def render_text(agreement) -> str:
-    amount, cap = agreement.purchase_amount, agreement.valuation_cap
-    share = format((amount / cap * 100).normalize(), "f") if amount and cap else ""
-    if "." in share:
-        share = share[: share.index(".") + 5]
     return render_to_string(
         "captable/agreement_text.html",
         {
             "a": agreement,
-            "share": share,
+            "share": share_text(agreement),
             "founders_pct": format(Decimal(agreement.founders_pool_pct).normalize(), "f"),
             "investor_pct": format(
                 (Decimal(100) - Decimal(agreement.founders_pool_pct)).normalize(), "f"
@@ -120,8 +317,8 @@ def signature(agreement, role):
     return next((s for s in agreement.signatures.all() if s.role == role), None)
 
 
-def drawn_src(sig) -> str:
-    return "data:image/png;base64," + base64.b64encode(bytes(sig.drawn)).decode()
+def png_src(data) -> str:
+    return "data:image/png;base64," + base64.b64encode(bytes(data)).decode()
 
 
 def is_complete(agreement) -> bool:
@@ -143,8 +340,14 @@ def create(org, by=None) -> Agreement:
         founders_pool_pct=cfg.founders_pool_pct,
         currency=cfg.currency,
         created_by=by,
+        paid_to=Payee.objects.for_org(org).first(),
     )
+    _sync_payee(agreement)
+    agreement.save()
     services._added(org, by, agreement)
+    if agreement.paid_to is None:
+        add_payee(agreement, by=by)
+        agreement.refresh_from_db()
     return agreement
 
 
@@ -161,13 +364,25 @@ def _amount(value):
     return amount.quantize(Decimal("0.01"))
 
 
+def _text(model, key, value) -> str:
+    value = str(value).replace("\r\n", "\n").strip()
+    if len(value) > model._meta.get_field(key).max_length:
+        raise CapTableError("That is too long.")
+    if key in ("investor_email", "email") and value:
+        try:
+            validate_email(value)
+        except ValidationError:
+            raise CapTableError("That is not an email address.")
+    return value
+
+
 def _locked(agreement) -> Agreement:
     return Agreement.objects.select_for_update().get(pk=agreement.pk)
 
 
 @transaction.atomic
 def update(agreement, data, by=None) -> Agreement:
-    """Terms change until someone signs; wire instructions and the received date after too."""
+    """Terms change until someone signs."""
     agreement = _locked(agreement)
     before = services._snap(agreement)
     terms = [k for k in (*TEXT_FIELDS, *MONEY_FIELDS, "founders_pool_pct", "date") if k in data]
@@ -184,26 +399,8 @@ def update(agreement, data, by=None) -> Agreement:
             if value is None:
                 raise CapTableError("The agreement needs a date.")
         else:
-            value = str(value).strip()
-            if len(value) > Agreement._meta.get_field(key).max_length:
-                raise CapTableError("That is too long.")
-            if key == "investor_email" and value:
-                try:
-                    validate_email(value)
-                except ValidationError:
-                    raise CapTableError("That is not an email address.")
+            value = _text(Agreement, key, value)
         setattr(agreement, key, value)
-    if "received_on" in data:
-        agreement.received_on = services._date(data["received_on"])
-    details = wire_details(agreement)
-    changed = {
-        key: str(data[f"wire_{key}"]).strip()[:300]
-        for key, _ in WIRE_FIELDS
-        if f"wire_{key}" in data
-    }
-    if changed:
-        details.update(changed)
-        agreement.wire = json.dumps({k: v for k, v in details.items() if v})
     agreement.save()
     services._record(
         agreement.org, by, EventKind.UPDATE, agreement, before, services._snap(agreement)

@@ -1,27 +1,43 @@
-"""Pre-incorporation agreements: who sees what, when it freezes, and where wire details go."""
+"""Pre-incorporation agreements and payment requests: who sees what, and what waits for what."""
 
 import base64
+import io
 import json
+from datetime import date
 
 import pytest
 from cryptography.fernet import Fernet
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.test import Client
 from django.urls import reverse
+from PIL import Image
 
 from apps.captable import agreements
-from apps.captable.models import Agreement, CapTableEvent
+from apps.captable.models import Agreement, AgreementPayment, CapTableEvent, Payee
 from apps.orgs.models import MembershipRole
 
-PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 40).decode()
+
+def _png():
+    out = io.BytesIO()
+    Image.new("RGBA", (60, 20), (20, 30, 60, 255)).save(out, "PNG")
+    return out.getvalue()
+
+
+PNG = "data:image/png;base64," + base64.b64encode(_png()).decode()
 TERMS = {
     "investor_name": "Ada <Investor>",
+    "investor_email": "ada@example.com",
     "promoter_name": "Pat Promoter",
     "purchase_amount": "$1,000",
     "valuation_cap": "2,000,000",
-    "payment_method": "wire transfer",
-    "payee": "Payee Inc.",
-    "wire_account_number": "000111222",
-    "wire_routing_number": "999888777",
+}
+PAYEE = {
+    "name": "Payee & Co.",
+    "tax_id": "00-0000000",
+    "address": "1 Main St\nTown",
+    "ach": "ABA 999888777\nAccount 000111222",
+    "zelle": "+15550100",
 }
 
 
@@ -39,8 +55,14 @@ def org(org_factory, user_factory, membership_factory, client):
     return org
 
 
-def _url(name, org, a):
-    return reverse(f"captable:{name}", kwargs={"org_slug": org.slug, "pk": a.pk})
+def _url(name, org, a, **kw):
+    return reverse(f"captable:{name}", kwargs={"org_slug": org.slug, "pk": a.pk, **kw})
+
+
+def _filled(org):
+    a = agreements.create(org)
+    agreements.update_payee(a.paid_to, PAYEE)
+    return agreements.update(a, TERMS)
 
 
 def _sign(client, url, a, **extra):
@@ -49,96 +71,198 @@ def _sign(client, url, a, **extra):
     return client.post(url, {"drawn": PNG, "sha": sha, **extra})
 
 
-@pytest.mark.django_db
-def test_draft_to_wire_instructions(org, client):
-    from django.test import Client
+def _public(name, a):
+    return reverse(f"agreement:{name}", args=[a.token])
 
+
+@pytest.mark.django_db
+def test_from_draft_to_signed(org, client):
     investor = Client()
     assert client.post(reverse("captable:add_agreement", args=[org.slug])).status_code == 302
     a = Agreement.objects.get()
-    link = reverse("agreement:read", args=[a.token])
-    wire = reverse("agreement:wire", args=[a.token])
-
+    save = _url("save_agreement", org, a)
     _sign(client, _url("sign_agreement", org, a), a)
     assert not a.signatures.exists(), "blanks refuse a signature"
-    assert investor.get(link).status_code == 404, "a draft is not shared"
-    assert investor.get(wire).status_code == 404, "nothing to pay into yet"
+    assert investor.get(_public("read", a)).status_code == 404, "a draft is not shared"
 
-    saved = client.post(_url("save_agreement", org, a), TERMS).json()
-    assert saved["missing"] == []
+    client.post(save, {"of": "payee", **PAYEE})
+    saved = client.post(save, TERMS).json()
+    assert saved["missing"] == [] and saved["request_missing"] == []
     assert "0.05% of the Company Capitalization" in saved["text"]
     assert "Ada &lt;Investor&gt;" in saved["text"]
-    assert saved["wire_ready"] and "000111222" in investor.get(wire).content.decode()
-    client.post(_url("save_agreement", org, a), {"received_on": "2026-12-23"})
-    a.refresh_from_db()
-    assert str(a.received_on) == "2026-12-23", "paid before anyone signed"
+    assert "by ACH transfer or Zelle to Payee &amp; Co.," in saved["text"]
 
     _sign(client, _url("sign_agreement", org, a), a)
     assert client.get(_url("agreement", org, a)).status_code == 200
-    page = investor.get(link).content.decode()
+    page = investor.get(_public("read", a)).content.decode()
     assert "Pre-Incorporation Subscription Agreement" in page and "000111222" not in page
-    assert client.post(_url("save_agreement", org, a), {"payee": "Other"}).status_code == 400
+    assert client.post(save, {"investor_name": "Other"}).status_code == 400
 
-    assert _sign(investor, link, a).status_code == 400, "the investor's address is asked for"
-    done = _sign(investor, link, a, address="1 Main St")
-    assert done.url == wire
-    body = investor.get(wire).content.decode()
-    assert "Wire Instructions" in body and "000111222" in body and "$1,000" in body
-
+    assert _sign(investor, _public("read", a), a).status_code == 400, "asks for an address"
+    assert _sign(investor, _public("read", a), a, address="1 Main St").url == _public("read", a)
     a.refresh_from_db()
     assert {s.text_sha256 for s in a.signatures.all()} == {agreements.sha256(a.text)}
     client.post(_url("unsign_agreement", org, a))
     assert a.signatures.count() == 2, "a completed agreement stays signed"
-    assert client.get(reverse("captable:index", args=[org.slug])).status_code == 200
+    pdf = investor.get(_public("pdf", a))
+    assert pdf["Content-Type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
 
 
 @pytest.mark.django_db
-def test_signing_does_not_wait_for_bank_details(org, client):
-    from django.test import Client
+def test_two_payments_before_anyone_signs(org, client):
+    a = _filled(org)
+    add, save = _url("add_payment", org, a), _url("save_agreement", org, a)
+    client.post(add)
+    first = AgreementPayment.objects.get()
+    assert first.amount == 1000
+    r = client.post(save, {"of": "payment", "id": first.pk, "amount": "300"}).json()
+    assert r["request_missing"] == ["Payments add up to $300 of $1,000"]
+    assert Client().get(_public("request", a)).status_code == 404
 
-    terms = {k: v for k, v in TERMS.items() if not k.startswith("wire_")}
-    a = agreements.update(agreements.create(org), terms)
+    client.post(add)
+    second = AgreementPayment.objects.last()
+    assert second.amount == 700, "a new payment holds the rest"
+    client.post(save, {"of": "payment", "id": second.pk, "due": "2099-01-01"})
+    client.post(add)
+    assert a.payments.count() == 2, "nothing left to schedule"
+
+    page = Client().get(_public("request", a)).content.decode()
+    for text in ("PAYMENT REQUEST", "$300.00", "$700.00", "01/Jan/2099", "Due Now", "000111222"):
+        assert text in page
+    read = f'href="{_public("read", a)}"'
+    assert read not in page, "no link to an agreement we have not signed"
+    assert Client().get(_public("request_pdf", a)).content.startswith(b"%PDF")
+
+    client.post(save, {"of": "payment", "id": first.pk, "received_on": "2026-12-23"})
+    ask = agreements.payment_request(Agreement.objects.get())
+    assert (ask.paid, ask.balance, ask.due_label) == (300, 700, "Due 01/Jan/2099")
+    client.post(_url("delete_payment", org, a, payment_pk=first.pk))
+    assert a.payments.count() == 2, "a received payment stays"
+
     _sign(client, _url("sign_agreement", org, a), a)
-    link = reverse("agreement:read", args=[a.token])
-    assert _sign(Client(), link, a, address="1 Main St").url == link
-    assert a.signatures.count() == 2
+    page = Client().get(_public("request", a)).content.decode()
+    assert read in page
+    assert _public("read", a).encode() in Client().get(_public("request_pdf", a)).content
+    client.post(save, {"of": "payment", "id": second.pk, "received_on": "2026-12-24"})
+    assert agreements.payment_request(Agreement.objects.get()).balance == 0
+    assert "$1,000" in client.get(reverse("captable:index", args=[org.slug])).content.decode()
+
+
+@pytest.mark.django_db
+def test_paid_at_once_without_a_schedule(org):
+    ask = agreements.payment_request(_filled(org))
+    assert len(ask.payments) == 1 and ask.next.amount == 1000
+
+
+@pytest.mark.django_db
+def test_the_payee_is_typed_once(org):
+    first, second = _filled(org), agreements.create(org)
+    assert second.paid_to == first.paid_to and second.payee == "Payee & Co."
+    agreements.update_payee(first.paid_to, {"name": "Renamed Inc."})
+    second.refresh_from_db()
+    assert second.payee == "Renamed Inc."
+
+
+@pytest.mark.django_db
+def test_a_signed_agreement_keeps_its_payee_text(org, client):
+    a = _filled(org)
+    _sign(client, _url("sign_agreement", org, a), a)
+    agreements.update_payee(a.paid_to, {"name": "Renamed Inc."})
+    a.refresh_from_db()
+    assert a.payee == "Payee & Co." and "Payee &amp; Co." in a.text
+
+
+@pytest.mark.django_db
+def test_a_payee_of_another_org_is_refused(org, org_factory, client):
+    other = Payee.objects.create(org=org_factory(slug="other", display_name="Other"), name="X")
+    a = _filled(org)
+    assert client.post(_url("save_agreement", org, a), {"paid_to": other.pk}).status_code == 400
+
+
+@pytest.mark.django_db
+def test_logo_is_kept_as_png_and_anything_else_refused(org, client):
+    a = _filled(org)
+    save = _url("save_agreement", org, a)
+    jpeg = io.BytesIO()
+    Image.new("RGB", (2000, 1000), "red").save(jpeg, "JPEG")
+    client.post(save, {"of": "payee", "logo": SimpleUploadedFile("l.jpg", jpeg.getvalue())})
+    logo = bytes(Payee.objects.get().logo)
+    assert Image.open(io.BytesIO(logo)).size == (600, 300)
+    bad = client.post(save, {"of": "payee", "logo": SimpleUploadedFile("l.svg", b"<svg/>")})
+    assert bad.status_code == 400
+    assert Client().get(_public("request_pdf", a)).status_code == 200
+
+
+@pytest.mark.django_db
+def test_names_in_other_scripts_print(org):
+    from apps.captable import pdf
+
+    a = agreements.update(_filled(org), {"investor_name": "Łukasz Müller-Živković"})
+    assert pdf.agreement(a).startswith(b"%PDF") and pdf.payment_request(a).startswith(b"%PDF")
 
 
 @pytest.mark.django_db
 def test_signing_a_text_that_changed_is_refused(org, client):
-    a = agreements.update(agreements.create(org), TERMS)
+    a = _filled(org)
     client.post(_url("sign_agreement", org, a), {"drawn": PNG, "sha": "stale"})
     assert not a.signatures.exists()
 
 
 @pytest.mark.django_db
 def test_removing_the_promoters_signature_unlocks_and_hides(org, client):
-    a = agreements.update(agreements.create(org), TERMS)
+    a = _filled(org)
     _sign(client, _url("sign_agreement", org, a), a)
     client.post(_url("unsign_agreement", org, a))
     a.refresh_from_db()
     assert not a.text and not a.signatures.exists()
-    assert client.get(reverse("agreement:read", args=[a.token])).status_code == 404
+    assert client.get(_public("read", a)).status_code == 404
 
 
 @pytest.mark.django_db
-def test_wire_details_are_encrypted_and_absent_from_history(org):
-    a = agreements.update(agreements.create(org), {**TERMS, "investor_email": "ada@example.com"})
+def test_payment_details_are_encrypted_and_absent_from_history(org):
+    a = _filled(org)
     with connection.cursor() as c:
-        c.execute("select wire from captable_agreement where id = %s", [a.pk])
+        c.execute("select details from captable_payee where id = %s", [a.paid_to_id])
         assert "000111222" not in c.fetchone()[0]
     history = json.dumps(list(CapTableEvent.objects.values_list("before", "after")))
-    assert "000111222" not in history and "ada@example.com" not in history
-    assert a.token not in history
+    for secret in ("000111222", "ada@example.com", "00-0000000", a.token):
+        assert secret not in history
 
 
 @pytest.mark.django_db
 def test_a_plain_member_sees_no_agreements(org, client, user_factory, membership_factory):
-    a = agreements.update(agreements.create(org), TERMS)
+    a = _filled(org)
     user = user_factory(email="member@example.com")
     membership_factory(org=org, user=user)
     client.force_login(user)
-    assert client.get(_url("agreement", org, a)).status_code == 404
-    assert client.post(_url("save_agreement", org, a), {"payee": "x"}).status_code == 404
+    for name in ("agreement", "agreement_pdf", "request_pdf"):
+        assert client.get(_url(name, org, a)).status_code == 404
+    for name in ("save_agreement", "add_payment", "add_payee", "sign_agreement"):
+        assert client.post(_url(name, org, a), {"name": "x"}).status_code == 404
     index = client.get(reverse("captable:index", args=[org.slug])).content.decode()
     assert 'id="agreements"' not in index
+
+
+@pytest.mark.django_db(transaction=True)
+def test_drafts_from_before_payees_keep_their_details():
+    from django.db.migrations.executor import MigrationExecutor
+
+    old, new = [("captable", "0009_agreement")], [("captable", "0010_payees_and_payments")]
+    executor = MigrationExecutor(connection)
+    executor.migrate(old)
+    apps = executor.loader.project_state(old).apps
+    org = apps.get_model("orgs", "Org").objects.create(slug="old", display_name="Old")
+    draft = apps.get_model("captable", "Agreement").objects.create(
+        org=org,
+        date=date(2026, 12, 22),
+        payee="Payee Inc.",
+        purchase_amount=5,
+        wire=json.dumps({"account_number": "123"}),
+        received_on=date(2026, 12, 22),
+    )
+    executor = MigrationExecutor(connection)
+    executor.migrate(new)
+    a = Agreement.objects.get(pk=draft.pk)
+    assert a.paid_to.name == "Payee Inc."
+    assert agreements.detail_lines(a.paid_to) == [("Wire transfer", "Account number: 123")]
+    assert a.payments.get().received_on == date(2026, 12, 22)

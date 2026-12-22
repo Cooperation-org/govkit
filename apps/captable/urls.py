@@ -28,6 +28,15 @@ urlpatterns = [
     path("agreements/add/", agreement_views.add, name="add_agreement"),
     path("agreements/<int:pk>/", agreement_views.detail, name="agreement"),
     path("agreements/<int:pk>/save/", agreement_views.save, name="save_agreement"),
+    path("agreements/<int:pk>/payments/add/", agreement_views.add_payment, name="add_payment"),
+    path(
+        "agreements/<int:pk>/payments/<int:payment_pk>/delete/",
+        agreement_views.delete_payment,
+        name="delete_payment",
+    ),
+    path("agreements/<int:pk>/payee/add/", agreement_views.add_payee, name="add_payee"),
+    path("agreements/<int:pk>/agreement.pdf", agreement_views.pdf, name="agreement_pdf"),
+    path("agreements/<int:pk>/payment-request.pdf", agreement_views.request_pdf, name="request_pdf"),
     path("agreements/<int:pk>/sign/", agreement_views.sign, name="sign_agreement"),
     path("agreements/<int:pk>/unsign/", agreement_views.unsign, name="unsign_agreement"),
 ]

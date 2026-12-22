@@ -1384,9 +1384,11 @@ the Tools form; card also on the members page. API `/api/v1/access/orgs/<org>/` 
 `grant/`, `revoke/`, `changes/`, `connections/`. ToolConnection has `database` (Odoo needs it).
 Taiga boards = active boards the admin login manages (`i_am_admin`). No live credentials set.
 
-## PRE-INCORPORATION AGREEMENTS, SIGNED IN GOVKIT (2026-12-22)
-Cap table page, "Agreements" (admins only): fill in, promoter signs (text frozen and hashed), copy the
-investor's private link `/agreement/<token>/`, investor signs the same hash. Wire Instructions are a second
-link `/agreement/<token>/wire/`, live once payment details are in; paying and signing are independent. Signature pad as in `act/letters`; images in the database, not the public bucket. Wire
-details Fernet-encrypted, never in history. Tables `captable_agreement`, `captable_agreementsignature`.
+## PRE-INCORPORATION AGREEMENTS AND PAYMENT REQUESTS (2026-12-22, shipped)
+Cap table page, "Agreements" (admins only). One page per investor: the agreement, its payments (due
+blank = now, received date each), and the `Payee` (letterhead, logo, ways to pay; typed once per org,
+encrypted, kept out of the history). Two private links, each also a PDF (ReportLab, `apps/captable/pdf.py`):
+`/agreement/<token>/` once the promoter signs (text frozen and hashed; the investor signs the same hash),
+`/agreement/<token>/payment-request/` once name, amount and payee are in. Paying and signing are independent.
+Signature pad as in `act/letters`; images in the database, not the public bucket.
 Not done: JSON API; received money is not added to the cap table's investors by itself.

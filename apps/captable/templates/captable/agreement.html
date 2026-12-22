@@ -30,35 +30,61 @@
           <label>Address <input name="promoter_address" value="{{ a.promoter_address }}"></label>
         </fieldset>
       {% endif %}
-      <fieldset>
-        <legend>Payment</legend>
-        {% if not promoter_signed %}
-          <label>Payment method <input name="payment_method" value="{{ a.payment_method }}" list="ag-methods"></label>
-          <datalist id="ag-methods"><option value="wire transfer"><option value="ACH transfer"><option value="Zelle"><option value="check"></datalist>
-          <label>Paid to <input name="payee" value="{{ a.payee }}"></label>
-        {% endif %}
-        <details>
-          <summary>Bank details, if not on the invoice</summary>
-          {% for name, label, value in wire_fields %}
-            <label>{{ label }} <input name="{{ name }}" value="{{ value }}" autocomplete="off"></label>
-          {% endfor %}
-        </details>
-        <label>Received <input type="date" name="received_on" value="{{ a.received_on|date:'Y-m-d' }}"></label>
+      <fieldset id="payments">
+        <legend>Payments</legend>
+        {% for p in payments %}
+          <div class="ag-payment" data-of="payment" data-id="{{ p.pk }}">
+            <label>Due, blank is now <input type="date" name="due" value="{{ p.due|date:'Y-m-d' }}"></label>
+            <label>Amount <input name="amount" inputmode="decimal" value="{{ p.amount|plain }}"></label>
+            <label>Received <input type="date" name="received_on" value="{{ p.received_on|date:'Y-m-d' }}"></label>
+            {% if not p.received_on %}<button type="submit" form="pay-del-{{ p.pk }}" class="gk-btn-quiet">Remove</button>{% endif %}
+          </div>
+        {% endfor %}
+        <button type="submit" form="pay-add" class="gk-btn-quiet">Add payment</button>
       </fieldset>
+      <fieldset>
+        <legend>Paid to</legend>
+        {% if not promoter_signed %}
+          {% if payees|length > 1 %}
+            <label>Payee <select name="paid_to" data-reload>{% for x in payees %}<option value="{{ x.pk }}"{% if x.pk == payee.pk %} selected{% endif %}>{{ x.name|default:"New payee" }}</option>{% endfor %}</select></label>
+          {% endif %}
+        {% endif %}
+        <div data-of="payee">
+          <label>Name <input name="name" value="{{ payee.name }}"></label>
+          <label>Tax ID <input name="tax_id" value="{{ payee.tax_id }}"></label>
+          <label>Address <textarea name="address" rows="3">{{ payee.address }}</textarea></label>
+          <label>Website <input name="website" value="{{ payee.website }}"></label>
+          <label>Email <input type="email" name="email" value="{{ payee.email }}"></label>
+          <label>Phone <input name="phone" value="{{ payee.phone }}"></label>
+          <label>Logo {% if logo %}<img class="ag-logo" src="{{ logo }}" alt="">{% endif %}<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" data-reload></label>
+          {% for key, label, value in methods %}
+            <label>{{ label }} <textarea name="{{ key }}" rows="{% if key == 'ach' or key == 'wire' %}2{% else %}1{% endif %}" autocomplete="off">{{ value }}</textarea></label>
+          {% endfor %}
+        </div>
+        {% if not promoter_signed %}<button type="submit" form="payee-add" class="gk-btn-quiet">New payee</button>{% endif %}
+      </fieldset>
+      <form method="post" id="pay-add" action="{% url 'captable:add_payment' org_slug=current_org.slug pk=a.pk %}">{% csrf_token %}</form>
+      <form method="post" id="payee-add" action="{% url 'captable:add_payee' org_slug=current_org.slug pk=a.pk %}">{% csrf_token %}</form>
+      {% for p in payments %}<form method="post" id="pay-del-{{ p.pk }}" action="{% url 'captable:delete_payment' org_slug=current_org.slug pk=a.pk payment_pk=p.pk %}">{% csrf_token %}</form>{% endfor %}
     </div>
     <div>
-      <p class="ag-actions">
-        <span id="ag-wire"{% if not wire_ready %} hidden{% endif %}>
-          <button type="button" class="gk-copy gk-btn-primary" data-link="{{ wire_link }}">Copy wire instructions link</button>
-          <a href="{{ wire_link }}" target="_blank" rel="noopener">Open &nearr;</a>
+      <div class="ag-links">
+        <b>Payment request</b>
+        <span id="ag-request"{% if request_missing %} hidden{% endif %}>
+          <a class="gk-btn gk-btn-primary" href="{% url 'captable:request_pdf' org_slug=current_org.slug pk=a.pk %}" target="_blank">PDF</a>
+          <button type="button" class="gk-copy" data-link="{{ request_link }}">Copy link</button>
+          <a href="{{ request_link }}" target="_blank" rel="noopener">Open &nearr;</a>
         </span>
-        {% if promoter_signed %}
-          <span>
-            <button type="button" class="gk-copy gk-btn-primary" data-link="{{ link }}">Copy agreement link</button>
+        <span class="gk-muted" id="ag-request-missing"{% if not request_missing %} hidden{% endif %}>Blank: <span>{{ request_missing|join:", " }}</span></span>
+        <b>Agreement</b>
+        <span>
+          <a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" target="_blank">PDF</a>
+          {% if promoter_signed %}
+            <button type="button" class="gk-copy" data-link="{{ link }}">Copy link</button>
             <a href="{{ link }}" target="_blank" rel="noopener">Open &nearr;</a>
-          </span>
-        {% endif %}
-      </p>
+          {% endif %}
+        </span>
+      </div>
       <article class="ag-text gk-card" id="ag-text">{{ text|safe }}</article>
       {% include "captable/_agreement_signatures.html" %}
       {% if not promoter_signed %}
