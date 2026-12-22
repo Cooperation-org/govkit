@@ -386,7 +386,7 @@ class Payee(OrgScoped):
     # UNUSED: a payment request carries the venture's logo, not the payee's. Kept because
     # the column exists.
     logo = models.BinaryField(null=True, blank=True)
-    # {key: text} for apps.captable.agreements.PAYMENT_METHODS, as JSON, encrypted at rest.
+    # {key: text} for apps.captable.agreements.DETAIL_KEYS, as JSON, encrypted at rest.
     details = EncryptedTextField(blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

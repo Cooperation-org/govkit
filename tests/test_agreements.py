@@ -220,6 +220,37 @@ def test_payment_info_has_its_own_page(org, client, user_factory, membership_fac
 
 
 @pytest.mark.django_db
+def test_bank_account_typed_once_for_ach_and_wires(org, client):
+    a = agreements.create(org)
+    save = _url("save_payee", org, a.paid_to)
+
+    def put(**data):
+        return client.post(save, data).json()
+
+    def lines():
+        a.paid_to.refresh_from_db()
+        return agreements.detail_lines(a.paid_to)
+
+    assert "account number" in put(bank_name="First Bank")["unfinished"]
+    assert put(ach_routing="12345678")["error"] == "A routing number is 9 digits."
+    assert "wrong digit" in put(ach_routing="123456789")["error"]
+    assert "account number" in put(ach_routing="1234-5678 0")["unfinished"]
+    assert lines() == [], "half an account is on no request"
+    assert "digits" in put(bank_account="12a4")["error"]
+    assert put(bank_account="000 111 222")["unfinished"] == ""
+    ach = "First Bank\nRouting number 123456780\nAccount number 000111222"
+    assert lines() == [("ACH transfer", ach)]
+    a.refresh_from_db()
+    assert a.payment_method == "ACH transfer"
+
+    put(wire_routing="111000025", swift="ABCDUS33")
+    wire = "First Bank\nRouting number 111000025\nAccount number 000111222\nSWIFT ABCDUS33"
+    assert lines() == [("ACH transfer", ach), ("Wire transfer", wire)]
+    page = client.get(reverse("captable:payment_info", args=[org.slug])).content.decode()
+    assert 'placeholder="e.g. 123456780"' in page and "as typed before" not in page
+
+
+@pytest.mark.django_db
 def test_a_signed_agreement_keeps_its_payee_text(org, client):
     a = _filled(org)
     _sign(client, _promoter(a), a)

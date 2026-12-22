@@ -69,13 +69,18 @@
         error.hidden = !d.error;
         error.textContent = d.error || "";
         if (d.error) return;
+        if ("unfinished" in d) {
+          var left = fields.querySelector(".ag-unfinished");
+          left.hidden = !d.unfinished;
+          left.textContent = d.unfinished;
+          return;
+        }
         if ("reload" in input.dataset) { location.reload(); return; }
         if (document.getElementById("ag-doc")) {
           document.getElementById("ag-doc").innerHTML = d.doc_html;
           document.getElementById("ag-signers").innerHTML = d.signers_html;
           return;
         }
-        if (!document.getElementById("ag-request-card")) return;
         blanks("ag-request-missing", d.request_missing);
         document.getElementById("ag-request-card").innerHTML = d.request_html;
         document.getElementById("ag-request").hidden = !!d.request_missing.length;

@@ -139,8 +139,12 @@ def payment_info(request, org_slug):
     payees = []
     for payee in Payee.objects.for_org(request.org):
         have = agreements.details(payee)
-        methods = [(key, label, have.get(key, "")) for key, label in agreements.PAYMENT_METHODS]
-        payees.append((payee, methods))
+        groups = [
+            (group, [(key, name, eg, have.get(key, "")) for key, name, eg in boxes])
+            for group, boxes in agreements.PAYMENT_BOXES
+        ]
+        typed = [(key, label, have[key]) for key, label in agreements.AS_TEXT if have.get(key)]
+        payees.append((payee, groups, typed, agreements.unfinished(payee)))
     return render(request, "captable/payment_info.html", {"payees": payees})
 
 
@@ -151,10 +155,10 @@ def save_payee(request, org_slug, pk):
         raise Http404
     payee = get_object_or_404(Payee.objects.for_org(request.org), pk=pk)
     try:
-        agreements.update_payee(payee, request.POST.dict(), by=request.user)
+        payee = agreements.update_payee(payee, request.POST.dict(), by=request.user)
     except CapTableError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
-    return JsonResponse({})
+    return JsonResponse({"unfinished": agreements.unfinished(payee)})
 
 
 @login_required

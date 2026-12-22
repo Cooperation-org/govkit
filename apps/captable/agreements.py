@@ -55,14 +55,27 @@ TEXT_FIELDS = (
 )
 MONEY_FIELDS = ("purchase_amount", "valuation_cap")
 PAYEE_FIELDS = ("name", "tax_id", "website", "email", "phone", "address")
-PAYMENT_METHODS = (
-    ("ach", "ACH transfer"),
-    ("wire", "Wire transfer"),
-    ("zelle", "Zelle"),
-    ("paypal", "PayPal"),
-    ("usdc", "USDC"),
-    ("check", "Check"),
+# The boxes on the payment info page: (group, ((key, label, example in grey), ...)).
+# One bank account, whose ACH and wire routing numbers differ at many banks.
+PAYMENT_BOXES = (
+    (
+        "Bank account",
+        (
+            ("bank_name", "Bank name", "e.g. First National Bank"),
+            ("bank_account", "Account number", "e.g. 000123456789"),
+            ("ach_routing", "Routing number for ACH", "e.g. 123456780"),
+            ("wire_routing", "Routing number for wires", "e.g. 123456780"),
+            ("swift", "SWIFT code, for wires from abroad", "e.g. ABCDUS33"),
+        ),
+    ),
+    ("Zelle", (("zelle", "Phone number or email", "e.g. +1 520 555 0100"),)),
+    ("PayPal", (("paypal", "Email", "e.g. name@example.com"),)),
+    ("USDC", (("usdc", "Wallet address and network", "e.g. 0x1234…abcd on Base"),)),
+    ("Check", (("check", "Mail to", "e.g. Name, street, city, state, ZIP"),)),
 )
+# ACH and wire details typed as one text before the account had boxes of its own.
+AS_TEXT = (("ach", "ACH transfer"), ("wire", "Wire transfer"))
+DETAIL_KEYS = tuple(k for _, boxes in PAYMENT_BOXES for k, _, _ in boxes) + ("ach", "wire")
 REQUIRED = (
     ("working_name", "Working name"),
     ("promoter_name", "Promoter name"),
@@ -89,7 +102,55 @@ def details(payee) -> dict:
 def detail_lines(payee):
     """[(label, text)] for the ways to pay that are filled in."""
     have = details(payee)
-    return [(label, have[key]) for key, label in PAYMENT_METHODS if have.get(key)]
+    bank, account, swift = (have.get(k, "") for k in ("bank_name", "bank_account", "swift"))
+
+    def lines(routing, swift=""):
+        if not account or not (routing or swift):
+            return ""
+        parts = [
+            bank,
+            routing and f"Routing number {routing}",
+            f"Account number {account}",
+            swift and f"SWIFT {swift}",
+        ]
+        return "\n".join(filter(None, parts))
+
+    out = [
+        ("ACH transfer", lines(have.get("ach_routing", "")) or have.get("ach")),
+        ("Wire transfer", lines(have.get("wire_routing", ""), swift) or have.get("wire")),
+    ]
+    out += [(group, have.get(boxes[0][0])) for group, boxes in PAYMENT_BOXES[1:]]
+    return [(label, text) for label, text in out if text]
+
+
+def unfinished(payee) -> str:
+    """What a half-typed bank account still needs before a payment request shows it."""
+    have = details(payee)
+    routed = have.get("ach_routing") or have.get("wire_routing") or have.get("swift")
+    if have.get("bank_account") and not routed:
+        return "Still needs a routing number to show on payment requests."
+    if not have.get("bank_account") and (routed or have.get("bank_name")):
+        return "Still needs an account number to show on payment requests."
+    return ""
+
+
+def _routing(value) -> str:
+    """Nine digits that pass the ABA checksum, so one wrong digit is caught here."""
+    digits = value.replace(" ", "").replace("-", "")
+    if not digits:
+        return ""
+    if len(digits) != 9 or not digits.isascii() or not digits.isdigit():
+        raise CapTableError("A routing number is 9 digits.")
+    if sum(int(d) * w for d, w in zip(digits, (3, 7, 1) * 3)) % 10:
+        raise CapTableError("That routing number has a wrong digit.")
+    return digits
+
+
+def _account(value) -> str:
+    digits = value.replace(" ", "").replace("-", "")
+    if digits and not (digits.isascii() and digits.isdigit() and 4 <= len(digits) <= 17):
+        raise CapTableError("An account number is 4 to 17 digits.")
+    return digits
 
 
 def way_lines(payee):
@@ -157,9 +218,14 @@ def update_payee(payee, data, by=None) -> Payee:
         if key in data:
             setattr(payee, key, _text(Payee, key, data[key]))
     have = details(payee)
-    for key, _ in PAYMENT_METHODS:
+    for key in DETAIL_KEYS:
         if key in data:
-            have[key] = str(data[key]).replace("\r\n", "\n").strip()[:500]
+            value = str(data[key]).replace("\r\n", "\n").strip()[:500]
+            if key.endswith("_routing"):
+                value = _routing(value)
+            elif key == "bank_account":
+                value = _account(value)
+            have[key] = value
     payee.details = json.dumps({k: v for k, v in have.items() if v}) if any(have.values()) else ""
     payee.save()
     for agreement in _unsigned(payee).select_related("paid_to"):
