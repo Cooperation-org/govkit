@@ -62,17 +62,21 @@ def test_draft_to_wire_instructions(org, client):
     _sign(client, _url("sign_agreement", org, a), a)
     assert not a.signatures.exists(), "blanks refuse a signature"
     assert investor.get(link).status_code == 404, "a draft is not shared"
+    assert investor.get(wire).status_code == 404, "nothing to pay into yet"
 
     saved = client.post(_url("save_agreement", org, a), TERMS).json()
     assert saved["missing"] == []
     assert "0.05% of the Company Capitalization" in saved["text"]
     assert "Ada &lt;Investor&gt;" in saved["text"]
+    assert saved["wire_ready"] and "000111222" in investor.get(wire).content.decode()
+    client.post(_url("save_agreement", org, a), {"received_on": "2026-12-23"})
+    a.refresh_from_db()
+    assert str(a.received_on) == "2026-12-23", "paid before anyone signed"
 
     _sign(client, _url("sign_agreement", org, a), a)
     assert client.get(_url("agreement", org, a)).status_code == 200
     page = investor.get(link).content.decode()
     assert "Pre-Incorporation Subscription Agreement" in page and "000111222" not in page
-    assert investor.get(wire).url == link, "no wire instructions before both have signed"
     assert client.post(_url("save_agreement", org, a), {"payee": "Other"}).status_code == 400
 
     assert _sign(investor, link, a).status_code == 400, "the investor's address is asked for"
@@ -85,10 +89,19 @@ def test_draft_to_wire_instructions(org, client):
     assert {s.text_sha256 for s in a.signatures.all()} == {agreements.sha256(a.text)}
     client.post(_url("unsign_agreement", org, a))
     assert a.signatures.count() == 2, "a completed agreement stays signed"
-    client.post(_url("save_agreement", org, a), {"received_on": "2026-12-23"})
-    a.refresh_from_db()
-    assert str(a.received_on) == "2026-12-23"
     assert client.get(reverse("captable:index", args=[org.slug])).status_code == 200
+
+
+@pytest.mark.django_db
+def test_signing_does_not_wait_for_bank_details(org, client):
+    from django.test import Client
+
+    terms = {k: v for k, v in TERMS.items() if not k.startswith("wire_")}
+    a = agreements.update(agreements.create(org), terms)
+    _sign(client, _url("sign_agreement", org, a), a)
+    link = reverse("agreement:read", args=[a.token])
+    assert _sign(Client(), link, a, address="1 Main St").url == link
+    assert a.signatures.count() == 2
 
 
 @pytest.mark.django_db

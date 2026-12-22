@@ -2,7 +2,9 @@
 Pre-incorporation subscription agreements: fill in, sign, countersign, send wire instructions.
 
     draft  ->  promoter signs (text frozen, hashed)  ->  investor signs the same hash
-           ->  the investor's link also shows the wire instructions  ->  received
+
+The wire instructions are a second private link, live once the payment details are filled
+in. Paying and signing never wait for each other.
 
 The signature method is the one cooperation.org/letters uses (repo ``act``, app
 ``letters``): a drawn signature kept as a PNG with the name, the time and the IP address.
@@ -74,13 +76,21 @@ def wire_lines(agreement):
 
 def missing(agreement) -> list:
     """What has to be filled in before anyone signs, by its label on the page."""
-    out = [label for key, label in REQUIRED if not getattr(agreement, key)]
+    return [label for key, label in REQUIRED if not getattr(agreement, key)]
+
+
+def wire_ready(agreement) -> bool:
+    """The wire instructions stand on their own: they never wait for a signature."""
     details = wire_details(agreement)
-    if not details.get("other") and not (
-        details.get("account_number") and (details.get("routing_number") or details.get("swift"))
-    ):
-        out.append("Account and routing number, or other payment details")
-    return out
+    account = details.get("account_number") and (
+        details.get("routing_number") or details.get("swift")
+    )
+    return bool(
+        agreement.investor_name
+        and agreement.purchase_amount
+        and agreement.payee
+        and (account or details.get("other"))
+    )
 
 
 def render_text(agreement) -> str:
@@ -184,8 +194,6 @@ def update(agreement, data, by=None) -> Agreement:
                     raise CapTableError("That is not an email address.")
         setattr(agreement, key, value)
     if "received_on" in data:
-        if data["received_on"] and not is_complete(agreement):
-            raise CapTableError("Both signatures come before the payment.")
         agreement.received_on = services._date(data["received_on"])
     details = wire_details(agreement)
     changed = {
@@ -196,10 +204,6 @@ def update(agreement, data, by=None) -> Agreement:
     if changed:
         details.update(changed)
         agreement.wire = json.dumps({k: v for k, v in details.items() if v})
-        if agreement.signatures.exists() and any(
-            "payment details" in m for m in missing(agreement)
-        ):
-            raise CapTableError("The investor needs these to pay.")
     agreement.save()
     services._record(
         agreement.org, by, EventKind.UPDATE, agreement, before, services._snap(agreement)

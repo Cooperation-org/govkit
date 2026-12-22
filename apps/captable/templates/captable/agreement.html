@@ -31,31 +31,34 @@
         </fieldset>
       {% endif %}
       <fieldset>
-        <legend>Wire instructions</legend>
+        <legend>Payment</legend>
         {% if not promoter_signed %}
           <label>Payment method <input name="payment_method" value="{{ a.payment_method }}" list="ag-methods"></label>
           <datalist id="ag-methods"><option value="wire transfer"><option value="ACH transfer"><option value="Zelle"><option value="check"></datalist>
           <label>Paid to <input name="payee" value="{{ a.payee }}"></label>
         {% endif %}
-        {% for name, label, value in wire_fields %}
-          <label>{{ label }} <input name="{{ name }}" value="{{ value }}" autocomplete="off"></label>
-        {% endfor %}
+        <details>
+          <summary>Bank details, if not on the invoice</summary>
+          {% for name, label, value in wire_fields %}
+            <label>{{ label }} <input name="{{ name }}" value="{{ value }}" autocomplete="off"></label>
+          {% endfor %}
+        </details>
+        <label>Received <input type="date" name="received_on" value="{{ a.received_on|date:'Y-m-d' }}"></label>
       </fieldset>
-      {% if complete %}
-        <fieldset>
-          <legend>Payment</legend>
-          <label>Received <input type="date" name="received_on" value="{{ a.received_on|date:'Y-m-d' }}"></label>
-        </fieldset>
-      {% endif %}
     </div>
     <div>
-      {% if promoter_signed %}
-        <p class="ag-actions">
-          <button type="button" class="gk-copy gk-btn-primary" data-link="{{ link }}">Copy link for {{ a.investor_name }}</button>
-          <a href="{{ link }}" target="_blank" rel="noopener">Open &nearr;</a>
-          {% if complete %}<a href="{% url 'agreement:wire' token=a.token %}" target="_blank" rel="noopener">Wire instructions &nearr;</a>{% endif %}
-        </p>
-      {% endif %}
+      <p class="ag-actions">
+        <span id="ag-wire"{% if not wire_ready %} hidden{% endif %}>
+          <button type="button" class="gk-copy gk-btn-primary" data-link="{{ wire_link }}">Copy wire instructions link</button>
+          <a href="{{ wire_link }}" target="_blank" rel="noopener">Open &nearr;</a>
+        </span>
+        {% if promoter_signed %}
+          <span>
+            <button type="button" class="gk-copy gk-btn-primary" data-link="{{ link }}">Copy agreement link</button>
+            <a href="{{ link }}" target="_blank" rel="noopener">Open &nearr;</a>
+          </span>
+        {% endif %}
+      </p>
       <article class="ag-text gk-card" id="ag-text">{{ text|safe }}</article>
       {% include "captable/_agreement_signatures.html" %}
       {% if not promoter_signed %}

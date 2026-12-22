@@ -54,6 +54,7 @@
         document.getElementById("ag-text").innerHTML = d.text;
         var sha = document.getElementById("id_sha");
         if (sha) sha.value = d.sha;
+        document.getElementById("ag-wire").hidden = !d.wire_ready;
         if (blank) {
           blank.hidden = !d.missing.length;
           blank.querySelector("span").textContent = d.missing.join(", ");

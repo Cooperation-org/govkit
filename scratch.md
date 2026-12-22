@@ -1386,7 +1386,7 @@ Taiga boards = active boards the admin login manages (`i_am_admin`). No live cre
 
 ## PRE-INCORPORATION AGREEMENTS, SIGNED IN GOVKIT (2026-12-22)
 Cap table page, "Agreements" (admins only): fill in, promoter signs (text frozen and hashed), copy the
-investor's private link `/agreement/<token>/`, investor signs the same hash, link then shows Wire
-Instructions. Signature pad as in `act/letters`; images in the database, not the public bucket. Wire
+investor's private link `/agreement/<token>/`, investor signs the same hash. Wire Instructions are a second
+link `/agreement/<token>/wire/`, live once payment details are in; paying and signing are independent. Signature pad as in `act/letters`; images in the database, not the public bucket. Wire
 details Fernet-encrypted, never in history. Tables `captable_agreement`, `captable_agreementsignature`.
 Not done: JSON API; received money is not added to the cap table's investors by itself.

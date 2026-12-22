@@ -48,6 +48,7 @@ def _context(agreement):
             for sig in [agreements.signature(agreement, role)]
         ],
         "complete": agreements.is_complete(agreement),
+        "wire_ready": agreements.wire_ready(agreement),
     }
 
 
@@ -76,6 +77,9 @@ def detail(request, org_slug, pk):
                 for key, label in agreements.WIRE_FIELDS
             ],
             "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
+            "wire_link": request.build_absolute_uri(
+                reverse("agreement:wire", args=[agreement.token])
+            ),
             "link": request.build_absolute_uri(reverse("agreement:read", args=[agreement.token])),
         },
     )
@@ -96,6 +100,7 @@ def save(request, org_slug, pk):
             "text": text,
             "sha": agreements.sha256(text),
             "missing": agreements.missing(agreement),
+            "wire_ready": agreements.wire_ready(agreement),
         }
     )
 
@@ -163,7 +168,8 @@ def public(request, token):
             error = str(exc)
         else:
             notify_agreement_signed(agreement)
-            return redirect("agreement:wire", token=token)
+            page = "wire" if agreements.wire_ready(agreement) else "read"
+            return redirect(f"agreement:{page}", token=token)
     return _private(
         render(
             request,
@@ -176,9 +182,9 @@ def public(request, token):
 
 @never_cache
 def wire(request, token):
-    agreement = _shared(token)
-    if not agreements.is_complete(agreement):
-        return redirect("agreement:read", token=token)
+    agreement = get_object_or_404(Agreement.objects.select_related("org"), token=token)
+    if not agreements.wire_ready(agreement):
+        raise Http404
     return _private(
         render(
             request,
@@ -186,6 +192,7 @@ def wire(request, token):
             {
                 "a": agreement,
                 "lines": agreements.wire_lines(agreement),
+                "shared": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
             },
         )
     )

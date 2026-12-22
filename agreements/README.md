@@ -8,7 +8,7 @@
 
 **[safe.md](safe.md)** · the earlier full form, from the 2021 Rolling SAFE; for reference, not in use.
 
-**[Pre-incorporation subscription agreement](../apps/captable/templates/captable/agreement_text.html)** · what an investor signs before the company is formed. Filled in, signed and countersigned in GovKit, on the cap table page; wire instructions follow the second signature.
+**[Pre-incorporation subscription agreement](../apps/captable/templates/captable/agreement_text.html)** · what an investor signs before the company is formed. Filled in, signed and countersigned in GovKit, on the cap table page; the wire instructions are a separate link.
 
 ## Components
 

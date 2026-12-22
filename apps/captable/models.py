@@ -400,7 +400,7 @@ class Agreement(OrgScoped):
     payment_method = models.CharField(max_length=100, blank=True)
     payee = models.CharField(max_length=200, blank=True)
     # The wire instructions (apps.captable.agreements.WIRE_FIELDS) as JSON, encrypted at
-    # rest. Shown to the investor only once both have signed; never in an event or export.
+    # rest. Shown on the investor's private wire link; never in an event or export.
     wire = EncryptedTextField(blank=True, editable=False)
     text = models.TextField(blank=True, editable=False)
     text_sha256 = models.CharField(max_length=64, blank=True, editable=False)
