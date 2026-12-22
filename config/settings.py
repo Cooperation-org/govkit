@@ -33,6 +33,7 @@ env = environ.Env(
     AMEBO_S2S_TOKEN=(str, ""),
     CORS_ALLOWED_ORIGINS=(list, []),
     LOGIN_NEXT_ALLOWED_HOSTS=(list, []),
+    LOGIN_STRAIGHT_TO_LINKEDTRUST=(bool, False),
     GOVKIT_OPEN_TASKS_CACHE_SECONDS=(int, 60),
     COHORT_NAV_SRC=(str, ""),
     COHORT_HOME_URL=(str, ""),
@@ -368,6 +369,11 @@ GOVKIT_OPEN_TASKS_CACHE_SECONDS = env("GOVKIT_OPEN_TASKS_CACHE_SECONDS")
 # absolute https URL — e.g. the cohort dash on workers.vc. Relative-path next values are
 # always allowed; empty (default) rejects every absolute next (the pre-existing behavior).
 LOGIN_NEXT_ALLOWED_HOSTS = env("LOGIN_NEXT_ALLOWED_HOSTS")
+
+# Single sign-on without a click: anyone not signed in goes straight to LinkedTrust, which
+# sends them back signed in when they already have a LinkedTrust session from another app.
+# Signing out, or a failed sign-in, still shows the sign-in page, so it never loops.
+LOGIN_STRAIGHT_TO_LINKEDTRUST = env("LOGIN_STRAIGHT_TO_LINKEDTRUST")
 
 # The cohort dash is THE front door for members (workers.vc apex); GovKit's own dashboard
 # is a menu item there. When set, completing an invite join lands the new member on this

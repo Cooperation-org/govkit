@@ -23,6 +23,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from apps.accounts.views import straight_to_linkedtrust
 from apps.commons import pictures, storage
 
 from .amebo import provision_membership
@@ -105,6 +106,8 @@ def landing(request):
         )
         if not request.user.is_superuser and len(my_orgs) == 1:
             return redirect("orgs:dashboard", org_slug=my_orgs[0].slug)
+    elif straight_to_linkedtrust():
+        return redirect("accounts:login")
     return render(
         request,
         "orgs/landing.html",

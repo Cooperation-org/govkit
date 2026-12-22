@@ -53,6 +53,8 @@ def login_page(request):
         return redirect(_safe_next(request.GET.get("next")) or "orgs:landing")
 
     next_url = _safe_next(request.GET.get("next"))
+    if straight_to_linkedtrust() and "signed_out" not in request.GET:
+        return linkedtrust_start(request)
     return render(
         request,
         "accounts/login.html",
@@ -65,8 +67,16 @@ def login_page(request):
     )
 
 
+def straight_to_linkedtrust() -> bool:
+    """Does this install skip its own sign-in page (settings.LOGIN_STRAIGHT_TO_LINKEDTRUST)?"""
+    return settings.LOGIN_STRAIGHT_TO_LINKEDTRUST and bool(settings.LINKEDTRUST_CLIENT_ID)
+
+
 def logout_view(request):
     logout(request)
+    if straight_to_linkedtrust():
+        # The front page would sign them straight back in.
+        return redirect(f"{reverse('accounts:login')}?signed_out=1")
     return redirect("orgs:landing")
 
 
