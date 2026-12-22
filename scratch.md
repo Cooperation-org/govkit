@@ -1387,11 +1387,15 @@ Taiga boards = active boards the admin login manages (`i_am_admin`). No live cre
 ## PRE-INCORPORATION AGREEMENTS AND PAYMENT REQUESTS (2026-12-22, shipped)
 Cap table page, "Agreements" (admins only). One page per investor: the agreement, its payments (due
 blank = now, received date each), and the `Payee` (who is paid and how; typed once per org,
-encrypted, kept out of the history). The venture is the letterhead (its own logo and site), the payee is the "Paid to" line. Two private links, each also a PDF (ReportLab, `apps/captable/pdf.py`):
-`/agreement/<token>/` once the promoter signs (text frozen and hashed; the investor signs the same hash),
-`/agreement/<token>/payment-request/` once name, amount and payee are in. Paying and signing are independent.
+encrypted, kept out of the history). The venture is the letterhead (its own logo and site), the payee
+is the "Paid to" line. PDFs: ReportLab, `apps/captable/pdf.py`. Private links, no account, for an admin to copy:
+`/agreement/<token>/` the investor reads and signs; `/agreement/<token>/payment-request/` how to pay;
+`/agreement/promoter/<id>/<key>/` the promoter signs (the key ends when another promoter is named). Links open
+once nothing is blank. Either signs first; the first signature freezes and hashes the text, both sign that hash.
+Paying and signing are independent.
 Signature pad as in `act/letters`; images in the database, not the public bucket.
-The agreement and the payment request are a page each (tabs), with Download PDF; Sign is on the agreement. The
+The agreement and the payment request are a page each (tabs), with Download PDF. The
 fields sit under Edit, open only when something is blank. An agent can draft one whole: `POST /api/v1/captable/orgs/<slug>/agreements/draft/` (S2S bearer).
+`…/draft/<id>/` corrects the terms of one nobody has signed.
 It answers with the admin page, never the private links, and cannot change a payee that has ways to pay.
 Not done: JSON API for the rest; received money is not added to the cap table's investors by itself.

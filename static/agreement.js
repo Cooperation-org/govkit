@@ -30,10 +30,18 @@
   if (!fields) return;
   var csrf = fields.querySelector("[name=csrfmiddlewaretoken]").value;
   var error = document.getElementById("ag-error");
-  var submit = document.getElementById("ag-submit");
-  var blank = document.getElementById("ag-missing");
   var queue = Promise.resolve();
-  var pending = 0;
+  function openTarget() {
+    var target = location.hash && document.getElementById(location.hash.slice(1));
+    var fold = target && target.closest(".ag-edit");
+    if (!fold) return;
+    fold.open = true;
+    target.scrollIntoView();
+    var first = target.querySelector("input, textarea");
+    if (first) first.focus();
+  }
+  window.addEventListener("hashchange", openTarget);
+  window.addEventListener("load", openTarget);
   function blanks(id, list) {
     var el = document.getElementById(id);
     if (!el) return;
@@ -49,8 +57,6 @@
       if (group.dataset.id) body.set("id", group.dataset.id);
     }
     body.set(input.name, input.value);
-    pending += 1;
-    if (submit) submit.disabled = true;
     queue = queue.then(function () {
       return fetch(fields.dataset.save, {
         method: "POST",
@@ -63,25 +69,18 @@
         error.textContent = d.error || "";
         if (d.error) return;
         if ("reload" in input.dataset) { location.reload(); return; }
-        var text = document.getElementById("ag-text");
-        if (text) text.innerHTML = d.text;
-        var sha = document.getElementById("id_sha");
-        if (sha) sha.value = d.sha;
-        blanks("ag-missing", d.missing);
+        if (document.getElementById("ag-doc")) {
+          document.getElementById("ag-doc").innerHTML = d.doc_html;
+          document.getElementById("ag-signers").innerHTML = d.signers_html;
+          return;
+        }
         blanks("ag-request-missing", d.request_missing);
-        var card = document.getElementById("ag-request-card");
-        if (!card) return;
-        card.innerHTML = d.request_html;
+        document.getElementById("ag-request-card").innerHTML = d.request_html;
         document.getElementById("ag-request").hidden = !!d.request_missing.length;
       }).catch(function () {
         error.hidden = false;
         error.textContent = "Not saved: " + input.parentNode.firstChild.textContent.trim();
       });
-    }).then(function () {
-      pending -= 1;
-      if (submit && !pending) {
-        submit.disabled = !blank.hidden || !!fields.querySelector("[aria-invalid]");
-      }
     });
   });
 })();

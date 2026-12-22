@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -42,6 +43,7 @@ def _context(agreement):
         "signatures": [
             {
                 "role": label,
+                "name": getattr(agreement, f"{role}_name"),
                 "sig": sig,
                 "src": agreements.png_src(sig.drawn) if sig else "",
             }
@@ -51,8 +53,8 @@ def _context(agreement):
             )
             for sig in [agreements.signature(agreement, role)]
         ],
-        "complete": agreements.is_complete(agreement),
-        "request_ready": not agreements.request_missing(agreement),
+        "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
+        "investor_signed": bool(agreements.signature(agreement, SignerRole.INVESTOR)),
     }
 
 
@@ -65,20 +67,23 @@ def add(request, org_slug):
     return redirect("captable:agreement", org_slug=org_slug, pk=agreement.pk)
 
 
-def _status(agreement):
-    """What the page shows about an agreement after any change to it."""
-    text = agreements.current_text(agreement)
+def _agreement_context(request, agreement):
+    """The agreement and, for an admin, each signer's link to send."""
     return {
-        "text": text,
-        "sha": agreements.sha256(text),
+        **_context(agreement),
         "missing": agreements.missing(agreement),
-        "request_missing": agreements.request_missing(agreement),
-        "request_html": (
-            ""
-            if agreements.request_missing(agreement)
-            else render_to_string("captable/_payment_request.html", _request_context(agreement))
-        ),
+        "signed": agreement.signatures.exists(),
+        "investor_link": _link(request, "read", agreement),
+        "promoter_link": request.build_absolute_uri(_promoter_path("promoter", agreement)),
     }
+
+
+def _request_status(agreement):
+    blanks = agreements.request_missing(agreement)
+    html = ""
+    if not blanks:
+        html = render_to_string("captable/_payment_request.html", _request_context(agreement))
+    return {"request_missing": blanks, "request_html": html}
 
 
 def _request_context(agreement):
@@ -90,29 +95,20 @@ def _request_context(agreement):
         "company": agreements.company(agreement),
         "payee_address": agreements.payee_address(payee),
         "payee_contact": agreements.payee_contact(payee),
-        "ways": agreements.detail_lines(payee),
+        "ways": agreements.way_lines(payee),
         "share": agreements.share_text(agreement),
         "reference": agreements.reference(agreement),
         "today": timezone.localdate(),
-        "shared": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
+        "shared": not agreements.missing(agreement),
     }
 
 
 @login_required
 @never_cache
 def detail(request, org_slug, pk):
-    """The agreement by itself: read it, sign it, download it."""
+    """The agreement by itself: read it, download it, send each signer their link."""
     agreement = _mine(request, pk)
-    return render(
-        request,
-        "captable/agreement.html",
-        {
-            **_context(agreement),
-            "missing": agreements.missing(agreement),
-            "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
-            "link": _link(request, "read", agreement),
-        },
-    )
+    return render(request, "captable/agreement.html", _agreement_context(request, agreement))
 
 
 @login_required
@@ -126,7 +122,7 @@ def request_page(request, org_slug, pk):
         request,
         "captable/agreement_request.html",
         {
-            **_status(agreement),
+            **_request_status(agreement),
             "a": agreement,
             "payee": payee,
             "payees": Payee.objects.for_org(request.org),
@@ -134,7 +130,7 @@ def request_page(request, org_slug, pk):
                 (key, label, details.get(key, "")) for key, label in agreements.PAYMENT_METHODS
             ],
             "payments": agreement.payments.all(),
-            "promoter_signed": bool(agreements.signature(agreement, SignerRole.PROMOTER)),
+            "signed": agreement.signatures.exists(),
             "request_link": _link(request, "request", agreement),
         },
     )
@@ -163,7 +159,16 @@ def save(request, org_slug, pk):
             agreements.update(agreement, data, by=by)
     except CapTableError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
-    return JsonResponse(_status(_mine(request, pk)))
+    agreement = _mine(request, pk)
+    context = _agreement_context(request, agreement)
+    return JsonResponse(
+        {
+            **_request_status(agreement),
+            "missing": context["missing"],
+            "doc_html": render_to_string("captable/_agreement_doc.html", context),
+            "signers_html": render_to_string("captable/_agreement_signers.html", context),
+        }
+    )
 
 
 def _then(page):
@@ -201,19 +206,6 @@ def add_payee(request, agreement):
 
 
 @_then("captable:agreement")
-def sign(request, agreement):
-    agreements.sign(
-        agreement,
-        SignerRole.PROMOTER,
-        request.POST.get("drawn", ""),
-        sha=request.POST.get("sha", ""),
-        by=request.user,
-        ip=_ip(request),
-        user_agent=request.META.get("HTTP_USER_AGENT", ""),
-    )
-
-
-@_then("captable:agreement")
 def unsign(request, agreement):
     agreements.unsign(agreement, by=request.user)
 
@@ -232,8 +224,7 @@ def _agreement_file(agreement):
 def _request_file(request, agreement):
     if agreements.request_missing(agreement):
         raise Http404
-    signed = agreements.signature(agreement, SignerRole.PROMOTER)
-    url = _link(request, "read", agreement) if signed else ""
+    url = "" if agreements.missing(agreement) else _link(request, "read", agreement)
     who = slugify(agreement.investor_name)
     return _file(documents.payment_request(agreement, url), f"payment-request-{who}.pdf")
 
@@ -250,16 +241,28 @@ def request_pdf(request, org_slug, pk):
     return _request_file(request, _mine(request, pk))
 
 
-def _promoter(agreement):
-    return agreements.signature(agreement, SignerRole.PROMOTER).user
+def _promoter_path(name, agreement):
+    return reverse(f"agreement:{name}", args=[agreement.pk, agreements.promoter_key(agreement)])
+
+
+def _filled(agreement):
+    """A link opens once nothing is blank: the agreement as its signer will sign it."""
+    if not agreement.text and agreements.missing(agreement):
+        raise Http404
+    return agreement
 
 
 def _shared(token):
-    """An agreement by its private link: there once the promoter has signed it."""
-    agreement = get_object_or_404(Agreement.objects.select_related("org"), token=token)
-    if not agreements.signature(agreement, SignerRole.PROMOTER):
+    """The agreement by the investor's private link."""
+    return _filled(get_object_or_404(Agreement.objects.select_related("org"), token=token))
+
+
+def _promoters(pk, key):
+    """The agreement by the promoter's private link."""
+    agreement = get_object_or_404(Agreement.objects.select_related("org"), pk=pk)
+    if not constant_time_compare(key, agreements.promoter_key(agreement)):
         raise Http404
-    return agreement
+    return _filled(agreement)
 
 
 def _private(response):
@@ -268,40 +271,84 @@ def _private(response):
     return response
 
 
-@never_cache
-@require_http_methods(["GET", "HEAD", "POST"])
-def public(request, token):
-    agreement = _shared(token)
+def _signing(request, agreement, role, name, pdf_url, **extra):
+    """One signer's page: the agreement, and their signature until they have signed."""
     error = ""
     if request.method == "POST":
         try:
-            agreements.sign(
+            sig = agreements.sign(
                 agreement,
-                SignerRole.INVESTOR,
+                role,
                 request.POST.get("drawn", ""),
                 sha=request.POST.get("sha", ""),
                 address=request.POST.get("address", ""),
+                by=request.user if request.user.is_authenticated else None,
                 ip=_ip(request),
                 user_agent=request.META.get("HTTP_USER_AGENT", ""),
             )
         except CapTableError as exc:
             error = str(exc)
         else:
-            notify_agreement_signed(agreement, _promoter(agreement))
-            return redirect("agreement:read", token=token)
+            notify_agreement_signed(agreement, sig)
+            return redirect(request.path)
     return _private(
         render(
             request,
             "captable/agreement_public.html",
-            {**_context(agreement), "error": error, "address": request.POST.get("address", "")},
+            {
+                **_context(agreement),
+                "role": role,
+                "signer": name,
+                "has_signed": bool(agreements.signature(agreement, role)),
+                "ask_address": not getattr(agreement, f"{role}_address"),
+                "address": request.POST.get("address", ""),
+                "error": error,
+                "pdf_url": pdf_url,
+                **extra,
+            },
             status=400 if error else 200,
         )
     )
 
 
 @never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def public(request, token):
+    """The investor's link."""
+    agreement = _shared(token)
+    ready = not agreements.request_missing(agreement)
+    return _signing(
+        request,
+        agreement,
+        SignerRole.INVESTOR,
+        agreement.investor_name,
+        reverse("agreement:pdf", args=[token]),
+        request_url=reverse("agreement:request", args=[token]) if ready else "",
+    )
+
+
+@never_cache
 def public_pdf(request, token):
     return _agreement_file(_shared(token))
+
+
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def promoter(request, pk, key):
+    """The promoter's link. It never shows the investor's."""
+    agreement = _promoters(pk, key)
+    return _signing(
+        request,
+        agreement,
+        SignerRole.PROMOTER,
+        agreement.promoter_name,
+        _promoter_path("promoter_pdf", agreement),
+    )
+
+
+@never_cache
+def promoter_pdf(request, pk, key):
+    return _agreement_file(_promoters(pk, key))
 
 
 def _asked(token):

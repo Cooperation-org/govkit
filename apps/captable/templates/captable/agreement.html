@@ -7,16 +7,10 @@
   <p class="gk-error" id="ag-error" role="alert" hidden></p>
   <div class="ag-head">
     <h1>Agreement</h1>
-    <span>
-      <a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a>
-      {% if promoter_signed %}
-        <button type="button" class="gk-copy" data-link="{{ link }}">Copy link</button>
-      {% else %}
-        <a class="gk-btn" href="#sign">Sign</a>
-      {% endif %}
-    </span>
+    <span><a class="gk-btn gk-btn-primary" href="{% url 'captable:agreement_pdf' org_slug=current_org.slug pk=a.pk %}" download>Download PDF</a></span>
   </div>
-  {% if not promoter_signed %}
+  <div id="ag-signers">{% include "captable/_agreement_signers.html" %}</div>
+  {% if not signed %}
     <details class="ag-edit"{% if missing %} open{% endif %}>
       <summary>Edit</summary>
       <div class="ag-fields" data-save="{% url 'captable:save_agreement' org_slug=current_org.slug pk=a.pk %}">
@@ -45,24 +39,14 @@
     </details>
   {% endif %}
   <div class="ag-paper">
-    <article class="ag-text" id="ag-text">{{ text|safe }}</article>
-    {% include "captable/_agreement_signatures.html" %}
-    {% if not promoter_signed %}
-      <form method="post" class="ag-sign" id="sign" action="{% url 'captable:sign_agreement' org_slug=current_org.slug pk=a.pk %}">
-        {% csrf_token %}
-        <p class="gk-muted" id="ag-missing"{% if not missing %} hidden{% endif %}>Blank: <span>{{ missing|join:", " }}</span></p>
-        <label for="pad">Promoter signature</label>
-        {% include "captable/_pad.html" with signer=a.promoter_name %}
-        <button type="submit" class="gk-btn-primary" id="ag-submit"{% if missing %} disabled{% endif %}>Sign</button>
-      </form>
-    {% elif not complete %}
+    <div id="ag-doc">{% include "captable/_agreement_doc.html" %}</div>
+    {% if promoter_signed and not investor_signed %}
       <form method="post" action="{% url 'captable:unsign_agreement' org_slug=current_org.slug pk=a.pk %}">
-        {% csrf_token %}<button type="submit" class="gk-btn-quiet">Remove my signature and edit</button>
+        {% csrf_token %}<button type="submit" class="gk-btn-quiet">Remove the promoter’s signature and edit</button>
       </form>
     {% endif %}
   </div>
 {% endblock %}
 {% block scripts %}
-  {% if not promoter_signed %}<script src="{% static 'vendor/signature_pad.umd.min.js' %}"></script>{% endif %}
   <script src="{% static 'agreement.js' %}"></script>
 {% endblock %}

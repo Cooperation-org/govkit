@@ -9,7 +9,7 @@
         <span>{{ s.sig.signed_at|date:"F j, Y, H:i" }} UTC</span>
       {% else %}
         <span class="ag-line"></span>
-        <span>{% if s.role == "Investor" %}{{ a.investor_name }}{% else %}{{ a.promoter_name }}{% endif %}</span>
+        <span>{{ s.name }}</span>
       {% endif %}
     </div>
   {% endfor %}

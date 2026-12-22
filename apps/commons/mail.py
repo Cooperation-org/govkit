@@ -157,22 +157,25 @@ def confirm_sponsor_pledge(pledge) -> None:
         logger.exception("sponsor-pledge confirmation failed (pledge=%s)", pledge.pk)
 
 
-def notify_agreement_signed(agreement, promoter) -> None:
-    """Tell the promoter the investor has signed. No-op without SMTP."""
+def notify_agreement_signed(agreement, sig) -> None:
+    """Tell the org's admins who just signed. No-op without SMTP."""
     if not mail_configured():
         return
-    to = promoter.email if promoter else ""
-    if not to:
+    admins = Membership.objects.filter(
+        org=agreement.org, role=MembershipRole.ADMIN
+    ).select_related("user")
+    recipients = [m.user.email for m in admins if m.user.email]
+    if not recipients:
         return
     try:
         send_mail(
-            subject=f"{agreement.investor_name} signed: {agreement.working_name}",
+            subject=f"{sig.name} signed: {agreement.working_name}",
             message=(
-                f"{agreement.investor_name} signed the pre-incorporation subscription"
-                f" agreement for {agreement.working_name}."
+                f"{sig.name} signed the pre-incorporation subscription agreement for"
+                f" {agreement.working_name}, as {sig.role}."
             ),
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[to],
+            recipient_list=recipients,
             fail_silently=True,
         )
     except Exception:

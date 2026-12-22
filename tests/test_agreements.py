@@ -70,41 +70,72 @@ def _sign(client, url, a, **extra):
     return client.post(url, {"drawn": PNG, "sha": sha, **extra})
 
 
+def _promoter(a, name="promoter"):
+    a.refresh_from_db()
+    return reverse(f"agreement:{name}", args=[a.pk, agreements.promoter_key(a)])
+
+
 def _public(name, a):
     return reverse(f"agreement:{name}", args=[a.token])
 
 
 @pytest.mark.django_db
-def test_from_draft_to_signed(org, client):
-    investor = Client()
+def test_from_draft_to_signed_by_two_links(org, client):
     assert client.post(reverse("captable:add_agreement", args=[org.slug])).status_code == 302
     a = Agreement.objects.get()
     save = _url("save_agreement", org, a)
-    _sign(client, _url("sign_agreement", org, a), a)
-    assert not a.signatures.exists(), "blanks refuse a signature"
-    assert investor.get(_public("read", a)).status_code == 404, "a draft is not shared"
+    assert Client().get(_public("read", a)).status_code == 404, "blanks keep a link shut"
+    assert Client().get(_promoter(a)).status_code == 404
 
     client.post(save, {"of": "payee", **PAYEE})
     saved = client.post(save, TERMS).json()
     assert saved["missing"] == [] and saved["request_missing"] == []
-    assert "0.05% of the Company Capitalization" in saved["text"]
-    assert "Ada &lt;Investor&gt;" in saved["text"]
-    assert "by ACH transfer or Zelle to Payee &amp; Co.," in saved["text"]
+    assert "0.05% of the Company Capitalization" in saved["doc_html"]
+    assert "Ada &lt;Investor&gt;" in saved["doc_html"]
+    assert "by ACH transfer or Zelle to Payee &amp; Co.," in saved["doc_html"]
 
-    _sign(client, _url("sign_agreement", org, a), a)
-    assert client.get(_url("agreement", org, a)).status_code == 200
-    page = investor.get(_public("read", a)).content.decode()
-    assert "Pre-Incorporation Subscription Agreement" in page and "000111222" not in page
+    page = client.get(_url("agreement", org, a)).content.decode()
+    for link in (_public("read", a), _promoter(a)):
+        assert link in page and link in saved["signers_html"], "an admin can send each link"
+    theirs = Client().get(_promoter(a)).content.decode()
+    assert "Signature of Pat Promoter" in theirs
+    assert a.token not in theirs, "one signer's page never holds the other's link"
+    page = Client().get(_public("read", a)).content.decode()
+    assert "Signature of Ada &lt;Investor&gt;" in page and "000111222" not in page
+
+    assert _sign(Client(), _promoter(a), a).url == _promoter(a)
+    done = Client().get(_promoter(a)).content.decode()
+    assert "Signature of Pat Promoter</label>" not in done and "data:image/png" in done
     assert client.post(save, {"investor_name": "Other"}).status_code == 400
-
-    assert _sign(investor, _public("read", a), a).status_code == 400, "asks for an address"
-    assert _sign(investor, _public("read", a), a, address="1 Main St").url == _public("read", a)
+    assert _sign(Client(), _public("read", a), a, address="1 Main St").url == _public("read", a)
     a.refresh_from_db()
     assert {s.text_sha256 for s in a.signatures.all()} == {agreements.sha256(a.text)}
     client.post(_url("unsign_agreement", org, a))
     assert a.signatures.count() == 2, "a completed agreement stays signed"
-    pdf = investor.get(_public("pdf", a))
-    assert pdf["Content-Type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+    for url in (_public("pdf", a), _promoter(a, "promoter_pdf")):
+        pdf = Client().get(url)
+        assert pdf["Content-Type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+
+
+@pytest.mark.django_db
+def test_the_investor_can_sign_first(org, client):
+    a = _filled(org)
+    assert _sign(Client(), _public("read", a), a).status_code == 302
+    client.post(_url("unsign_agreement", org, a))
+    assert client.post(_url("save_agreement", org, a), TERMS).status_code == 400
+    assert _sign(Client(), _promoter(a), a).status_code == 302
+    a.refresh_from_db()
+    assert agreements.is_complete(a)
+
+
+@pytest.mark.django_db
+def test_a_promoters_link_ends_when_someone_else_is_named(org):
+    a = _filled(org)
+    old = _promoter(a)
+    agreements.update(a, {"promoter_name": "Someone Else"})
+    assert Client().get(old).status_code == 404
+    assert Client().get(_promoter(a)).status_code == 200
+    assert Client().get(f"/agreement/promoter/{a.pk}/wrong/").status_code == 404
 
 
 @pytest.mark.django_db
@@ -126,10 +157,11 @@ def test_two_payments_before_anyone_signs(org, client):
     assert a.payments.count() == 2, "nothing left to schedule"
 
     page = Client().get(_public("request", a)).content.decode()
+    assert "Zelle (phone number)" in page
     for text in ("PAYMENT REQUEST", "$300.00", "$700.00", "01/Jan/2099", "Due Now", "000111222"):
         assert text in page
     read = f'href="{_public("read", a)}"'
-    assert read not in page, "no link to an agreement we have not signed"
+    assert read in page, "the agreement can be read before anyone signs"
     assert Client().get(_public("request_pdf", a)).content.startswith(b"%PDF")
 
     client.post(save, {"of": "payment", "id": first.pk, "received_on": "2026-12-23"})
@@ -138,7 +170,7 @@ def test_two_payments_before_anyone_signs(org, client):
     client.post(_url("delete_payment", org, a, payment_pk=first.pk))
     assert a.payments.count() == 2, "a received payment stays"
 
-    _sign(client, _url("sign_agreement", org, a), a)
+    _sign(client, _promoter(a), a)
     page = Client().get(_public("request", a)).content.decode()
     assert read in page
     assert _public("read", a).encode() in Client().get(_public("request_pdf", a)).content
@@ -165,7 +197,7 @@ def test_the_payee_is_typed_once(org):
 @pytest.mark.django_db
 def test_a_signed_agreement_keeps_its_payee_text(org, client):
     a = _filled(org)
-    _sign(client, _url("sign_agreement", org, a), a)
+    _sign(client, _promoter(a), a)
     agreements.update_payee(a.paid_to, {"name": "Renamed Inc."})
     a.refresh_from_db()
     assert a.payee == "Payee & Co." and "Payee &amp; Co." in a.text
@@ -227,18 +259,18 @@ def test_names_in_other_scripts_print(org):
 @pytest.mark.django_db
 def test_signing_a_text_that_changed_is_refused(org, client):
     a = _filled(org)
-    client.post(_url("sign_agreement", org, a), {"drawn": PNG, "sha": "stale"})
+    assert client.post(_promoter(a), {"drawn": PNG, "sha": "stale"}).status_code == 400
     assert not a.signatures.exists()
 
 
 @pytest.mark.django_db
-def test_removing_the_promoters_signature_unlocks_and_hides(org, client):
+def test_removing_the_promoters_signature_unlocks(org, client):
     a = _filled(org)
-    _sign(client, _url("sign_agreement", org, a), a)
+    _sign(client, _promoter(a), a)
     client.post(_url("unsign_agreement", org, a))
     a.refresh_from_db()
     assert not a.text and not a.signatures.exists()
-    assert client.get(_public("read", a)).status_code == 404
+    assert client.post(_url("save_agreement", org, a), TERMS).status_code == 200
 
 
 @pytest.mark.django_db
@@ -260,7 +292,7 @@ def test_a_plain_member_sees_no_agreements(org, client, user_factory, membership
     client.force_login(user)
     for name in ("agreement", "agreement_request", "agreement_pdf", "request_pdf"):
         assert client.get(_url(name, org, a)).status_code == 404
-    for name in ("save_agreement", "add_payment", "add_payee", "sign_agreement"):
+    for name in ("save_agreement", "add_payment", "add_payee", "unsign_agreement"):
         assert client.post(_url(name, org, a), {"name": "x"}).status_code == 404
     index = client.get(reverse("captable:index", args=[org.slug])).content.decode()
     assert 'id="agreements"' not in index
@@ -286,7 +318,7 @@ def _draft(client, body, token="t0ken"):
 
 
 @pytest.mark.django_db
-def test_an_agent_drafts_and_the_admin_only_signs(org, client, settings):
+def test_an_agent_drafts_and_an_admin_sends(org, client, settings):
     settings.GOVKIT_S2S_TOKEN = "t0ken"
     assert _draft(Client(), DRAFT, token="wrong").status_code == 401
     r = _draft(Client(enforce_csrf_checks=True), DRAFT)
@@ -300,8 +332,29 @@ def test_an_agent_drafts_and_the_admin_only_signs(org, client, settings):
     assert "1. Subscription" in page and "PAYMENT REQUEST" not in page
     ask = client.get(_url("agreement_request", org, a)).content.decode()
     assert "PAYMENT REQUEST" in ask and "$300.00" in ask and "1. Subscription" not in ask
-    _sign(client, _url("sign_agreement", org, a), a)
+    _sign(client, _promoter(a), a)
     assert Client().get(_public("read", a)).status_code == 200
+
+
+@pytest.mark.django_db
+def test_an_agent_corrects_only_what_nobody_has_signed(org, client, settings):
+    settings.GOVKIT_S2S_TOKEN = "t0ken"
+    a = _filled(org)
+
+    def correct(body, token="t0ken"):
+        return Client().post(
+            f"/api/v1/captable/orgs/venture/agreements/draft/{a.pk}/",
+            json.dumps(body),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert correct({"promoter_name": "Sam"}, token="wrong").status_code == 401
+    assert correct({"promoter_name": "Sam", "paid_to": 0, "payee": "Thief"}).status_code == 200
+    a.refresh_from_db()
+    assert a.promoter_name == "Sam" and a.payee == "Payee & Co." and a.investor_name
+    _sign(client, _promoter(a), a)
+    assert correct({"promoter_name": "Other"}).status_code == 400
 
 
 @pytest.mark.django_db

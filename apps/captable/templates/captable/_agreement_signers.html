@@ -1,0 +1,14 @@
+{% if missing %}
+  <p class="gk-muted" id="ag-missing">Blank: <span>{{ missing|join:", " }}</span></p>
+{% else %}
+  <table class="ag-signers">
+    <tr>
+      <td>Investor</td><td>{{ a.investor_name }}</td>
+      <td>{% if investor_signed %}Signed{% else %}<button type="button" class="gk-copy" data-link="{{ investor_link }}">Copy signing link</button> <a href="{{ investor_link }}" target="_blank" rel="noopener">Open &nearr;</a>{% endif %}</td>
+    </tr>
+    <tr>
+      <td>Promoter</td><td>{{ a.promoter_name }}</td>
+      <td>{% if promoter_signed %}Signed{% else %}<button type="button" class="gk-copy" data-link="{{ promoter_link }}">Copy signing link</button> <a href="{{ promoter_link }}" target="_blank" rel="noopener">Open &nearr;</a>{% endif %}</td>
+    </tr>
+  </table>
+{% endif %}

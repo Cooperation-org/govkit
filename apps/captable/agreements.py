@@ -1,7 +1,9 @@
 """
 Pre-incorporation subscription agreements and the payment requests that go with them.
 
-    draft  ->  promoter signs (text frozen, hashed)  ->  investor signs the same hash
+    draft  ->  someone signs (text frozen, hashed)  ->  the other signs the same hash
+
+Each signer has a private link: open it, sign, done, no account. Either can go first.
 
 The payment request is a second private link and PDF, laid out like an invoice: the payee's
 letterhead and payment details (typed once, on the Payee) and the payment schedule. Paying
@@ -25,6 +27,7 @@ from django.core.validators import validate_email
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from . import services
 from .models import (
@@ -89,6 +92,17 @@ def detail_lines(payee):
     return [(label, have[key]) for key, label in PAYMENT_METHODS if have.get(key)]
 
 
+def way_lines(payee):
+    """The same lines as an investor reads them, each saying what its value is."""
+    out = []
+    for label, text in detail_lines(payee):
+        kind = {"PayPal": "email", "USDC": "wallet address"}.get(label, "")
+        if label == "Zelle":
+            kind = "email" if "@" in text else "phone number"
+        out.append((f"{label} ({kind})" if kind else label, text))
+    return out
+
+
 def _methods_text(payee) -> str:
     """ "ACH transfer, Zelle or PayPal", as the agreement's payment clause reads."""
     labels = [label for label, _ in detail_lines(payee)]
@@ -116,7 +130,7 @@ def add_payee(agreement, by=None) -> Payee:
 def choose_payee(agreement, payee_id, by=None) -> Agreement:
     agreement = _locked(agreement)
     if agreement.signatures.exists():
-        raise CapTableError("The agreement is signed. Remove your signature to change it.")
+        raise CapTableError("The agreement is signed.")
     payee = Payee.objects.for_org(agreement.org).filter(pk=payee_id or None).first()
     if payee is None:
         raise CapTableError("That payee is not in this org.")
@@ -309,6 +323,13 @@ def signature(agreement, role):
     return next((s for s in agreement.signatures.all() if s.role == role), None)
 
 
+def promoter_key(agreement) -> str:
+    """The secret in the promoter's own link. Made from the agreement and their name, so a
+    link sent to one person stops working when someone else is named."""
+    value = f"{agreement.pk}:{agreement.token}:{agreement.promoter_name}"
+    return salted_hmac("captable.agreement.promoter", value, algorithm="sha256").hexdigest()
+
+
 def png_src(data) -> str:
     return "data:image/png;base64," + base64.b64encode(bytes(data)).decode()
 
@@ -402,7 +423,7 @@ def update(agreement, data, by=None) -> Agreement:
     before = services._snap(agreement)
     terms = [k for k in (*TEXT_FIELDS, *MONEY_FIELDS, "founders_pool_pct", "date") if k in data]
     if terms and agreement.signatures.exists():
-        raise CapTableError("The agreement is signed. Remove your signature to change it.")
+        raise CapTableError("The agreement is signed.")
     for key in terms:
         value = data[key]
         if key in MONEY_FIELDS:
@@ -445,19 +466,15 @@ def sign(agreement, role, drawn, sha="", address="", by=None, ip=None, user_agen
     raw = _png(drawn)
     if signature(agreement, role):
         raise CapTableError("Already signed.")
-    if role == SignerRole.PROMOTER:
+    if not agreement.text:
         blanks = missing(agreement)
         if blanks:
             raise CapTableError("Still blank: " + ", ".join(blanks) + ".")
         agreement.text = render_text(agreement)
         agreement.text_sha256 = sha256(agreement.text)
-    elif not signature(agreement, SignerRole.PROMOTER):
-        raise CapTableError("The promoter signs first.")
     if sha != agreement.text_sha256:
         raise CapTableError("The agreement changed while this page was open. Read it again.")
     address = (address or "").strip()[:300]
-    if role == SignerRole.INVESTOR and not (address or agreement.investor_address):
-        raise CapTableError("Enter your address.")
     agreement.save()
     sig = AgreementSignature.objects.create(
         agreement=agreement,
@@ -486,7 +503,7 @@ def unsign(agreement, by=None):
     """The promoter takes their signature back, before the investor has signed."""
     agreement = _locked(agreement)
     if signature(agreement, SignerRole.INVESTOR):
-        raise CapTableError("Both have signed.")
+        raise CapTableError("The investor has signed.")
     sig = signature(agreement, SignerRole.PROMOTER)
     if sig is None:
         return

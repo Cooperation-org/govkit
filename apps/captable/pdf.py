@@ -175,7 +175,7 @@ def payment_request(agreement, agreement_url="") -> bytes:
         _p(x) for x in (agreements.payee_address(payee), agreements.payee_contact(payee)) if x
     ]
     ways = [[_p("Paid to"), paid_to]]
-    ways += [[_p(label), _p(text)] for label, text in agreements.detail_lines(payee)]
+    ways += [[_p(label), _p(text)] for label, text in agreements.way_lines(payee)]
     ways.append([_p("Reference"), _p(agreements.reference(agreement))])
     rule = [
         ("LINEABOVE", (0, 0), (-1, 0), 0.75, LINE),
@@ -208,7 +208,7 @@ def payment_request(agreement, agreement_url="") -> bytes:
             _table(
                 [
                     [
-                        _table(ways, (1.1, 3.6)),
+                        _table(ways, (1.45, 3.25)),
                         _table(totals, (1.4, 1.2), ("RIGHTPADDING", (1, 0), (1, -1), 0)),
                     ]
                 ],

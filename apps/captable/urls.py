@@ -42,6 +42,5 @@ urlpatterns = [
     path("agreements/<int:pk>/payee/add/", agreement_views.add_payee, name="add_payee"),
     path("agreements/<int:pk>/agreement.pdf", agreement_views.pdf, name="agreement_pdf"),
     path("agreements/<int:pk>/payment-request.pdf", agreement_views.request_pdf, name="request_pdf"),
-    path("agreements/<int:pk>/sign/", agreement_views.sign, name="sign_agreement"),
     path("agreements/<int:pk>/unsign/", agreement_views.unsign, name="unsign_agreement"),
 ]

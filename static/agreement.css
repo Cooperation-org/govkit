@@ -27,6 +27,7 @@
 .ag-tabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--gk-border); }
 .ag-tabs a { padding: 0.4rem 0; color: var(--gk-ink-2); }
 .ag-tabs [aria-current] { color: var(--gk-ink); font-weight: 600; box-shadow: 0 2px 0 var(--gk-accent); }
+.ag-signers { width: auto; margin: 0 0 1rem; }
 .ag-paper { background: #fff; border: 1px solid var(--gk-border); padding: 2rem; }
 .ag-fields label { display: block; margin: 0.4rem 0; }
 .ag-fields input, .ag-fields textarea, .ag-fields select { display: block; width: 100%; box-sizing: border-box; }

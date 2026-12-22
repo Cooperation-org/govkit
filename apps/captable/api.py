@@ -35,6 +35,8 @@ OrgContextMiddleware resolves ``request.org`` and answers non-members 403.
     POST   /api/v1/captable/orgs/<slug>/agreements/draft/    a filled-in agreement for an admin to
                                                              sign (S2S bearer; answers with the
                                                              admin page, never the private links)
+    POST   /api/v1/captable/orgs/<slug>/agreements/draft/<id>/  correct the terms of one nobody has
+                                                             signed (S2S bearer)
     GET    /api/v1/captable/agreements/<name>/               a form in agreements/ as Markdown
                                                              (public: blank forms, no terms)
                                                              (anyone signed in; 401 if not)
@@ -67,6 +69,7 @@ from apps.orgs.s2s import authorized
 
 from . import agreements, ocf, services
 from .models import (
+    Agreement,
     CompanyDocument,
     DocumentKind,
     EntityType,
@@ -687,8 +690,9 @@ ORG = "orgs/<slug:org_slug>/"
 
 @csrf_exempt
 @require_POST
-def draft_agreement(request, org_slug):
-    """S2S: an agent drafts a pre-incorporation agreement; a person reads and signs it."""
+def draft_agreement(request, org_slug, pk=None):
+    """S2S: an agent drafts a pre-incorporation agreement, or corrects the terms of one nobody
+    has signed; a person reads and signs it."""
     if not authorized(request):
         return JsonResponse({"error": "unauthorized"}, status=401)
     org = get_object_or_404(Org, slug=org_slug)
@@ -696,14 +700,18 @@ def draft_agreement(request, org_slug):
         data = json.loads(request.body)
         if not isinstance(data, dict):
             raise ValueError
-        agreement = agreements.draft(org, data)
+        if pk is None:
+            agreement = agreements.draft(org, data)
+        else:
+            draft = get_object_or_404(Agreement.objects.for_org(org), pk=pk)
+            agreement = agreements.update(draft, data)
     except services.CapTableError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     except (ValueError, TypeError, AttributeError):
         return JsonResponse({"error": "That is not a draft."}, status=400)
     page = reverse("captable:agreement", kwargs={"org_slug": org.slug, "pk": agreement.pk})
     url = settings.PUBLIC_BASE_URL + page if settings.PUBLIC_BASE_URL else page
-    return JsonResponse({"id": agreement.pk, "url": url}, status=201)
+    return JsonResponse({"id": agreement.pk, "url": url}, status=200 if pk else 201)
 
 
 draft_agreement.org_context_exempt = True
@@ -729,6 +737,7 @@ urlpatterns = [
     path(ORG + "events/", EventsView.as_view(), name="captable-events"),
     path(ORG + "ocf/", OcfView.as_view(), name="captable-ocf"),
     path(ORG + "agreements/draft/", draft_agreement, name="s2s_draft_agreement"),
+    path(ORG + "agreements/draft/<int:pk>/", draft_agreement, name="s2s_correct_agreement"),
     path(ORG + "offering/", offering_view, name="captable-offering"),
     path("agreements/<slug:name>/", AgreementView.as_view(), name="captable-agreement"),
 ]

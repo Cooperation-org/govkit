@@ -2,29 +2,30 @@
 {% load static %}
 {% block title %}Pre-Incorporation Subscription Agreement: {{ a.working_name }}{% endblock %}
 {% block content %}
+  <p class="ag-actions">
+    {% if not has_signed %}<a class="gk-btn gk-btn-primary" href="#sign">Sign</a>{% endif %}
+    <a class="gk-btn" href="{{ pdf_url }}" download>Download PDF</a>
+    {% if request_url %}<a class="gk-btn" href="{{ request_url }}">Payment request</a>{% endif %}
+  </p>
   <article class="ag-text">{{ text|safe }}</article>
   <p class="ag-refs"><a href="https://www.ycombinator.com/documents" target="_blank" rel="noopener">Y Combinator post-money SAFE &nearr;</a> <a href="https://github.com/Cooperation-org/govkit/blob/main/agreements/side-letter.md" target="_blank" rel="noopener">Workers.VC side letter &nearr;</a></p>
   {% include "captable/_agreement_signatures.html" %}
-  <p class="ag-actions">
-    <a class="gk-btn" href="{% url 'agreement:pdf' token=a.token %}" download>Download PDF</a>
-    {% if request_ready %}<a class="gk-btn" href="{% url 'agreement:request' token=a.token %}">Payment request</a>{% endif %}
-  </p>
-  {% if not complete %}
+  {% if not has_signed %}
     <form method="post" class="ag-sign" id="sign">
       {% csrf_token %}
       {% if error %}<p class="gk-error" role="alert">{{ error }}</p>{% endif %}
-      {% if not a.investor_address %}
-        <label for="address">Address</label>
-        <input id="address" name="address" value="{{ address }}" autocomplete="street-address" required>
+      <label for="pad">Signature of {{ signer }}</label>
+      {% include "captable/_pad.html" %}
+      {% if ask_address %}
+        <label for="address">Address (optional)</label>
+        <input id="address" name="address" value="{{ address }}" autocomplete="street-address">
       {% endif %}
-      <label for="pad">Signature of {{ a.investor_name }}</label>
-      {% include "captable/_pad.html" with signer=a.investor_name %}
       <button type="submit" class="gk-btn-primary">Sign</button>
     </form>
   {% endif %}
 {% endblock %}
 {% block scripts %}
-  {% if not complete %}
+  {% if not has_signed %}
     <script src="{% static 'vendor/signature_pad.umd.min.js' %}"></script>
     <script src="{% static 'agreement.js' %}"></script>
   {% endif %}
