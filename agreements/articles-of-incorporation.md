@@ -18,7 +18,11 @@ The registered office in Delaware is [street and number, city, county, postal co
 
 The corporation may engage in any lawful act or activity for which corporations may be organized under the General Corporation Law of Delaware.
 
-Its specific public benefits are to [the venture's own public benefit, such as "support local food production"], demonstrate methods of democratic corporate governance, and share equity with participants.
+Its specific public benefits are:
+
+[The venture's own public benefit, such as "To support local food production."]
+
+To operate within the principles of Earned Ownership, in which all the team doing work in this enterprise earn a share in the governance of it as well as a share in future equity.
 
 ## Article 4. Stock
 
