@@ -1,4 +1,4 @@
-*Workers.VC standard form. Draft: a lawyer reviews it before filing. The venture fills in the brackets.*
+*Workers.VC standard form. The venture fills in the brackets.*
 
 # Certificate of Incorporation
 
@@ -44,7 +44,7 @@ The bylaws set who is an active worker, how votes are earned and counted, and ho
 
 ## Article 6. Transparency
 
-Transparency with its workers is a guiding principle of the corporation, carried out as the bylaws provide.
+The corporation is transparent with its workers, as the bylaws provide.
 
 ## Article 7. Claims
 
