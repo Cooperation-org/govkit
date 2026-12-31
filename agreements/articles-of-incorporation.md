@@ -1,4 +1,4 @@
-<!-- Standard form for Workers.VC ventures. Draft: a lawyer reviews it before filing. Brackets are filled in by the venture. -->
+*Workers.VC standard form. Draft: a lawyer reviews it before filing. The venture fills in the brackets.*
 
 # Certificate of Incorporation
 
@@ -18,7 +18,7 @@ The registered office in Delaware is [street and number, city, county, postal co
 
 The corporation may engage in any lawful act or activity for which corporations may be organized under the General Corporation Law of Delaware.
 
-Its specific public benefits are to [the venture's own public benefit], demonstrate methods of democratic corporate governance, and share equity with participants.
+Its specific public benefits are to [the venture's own public benefit, such as "support local food production"], demonstrate methods of democratic corporate governance, and share equity with participants.
 
 ## Article 4. Stock
 
