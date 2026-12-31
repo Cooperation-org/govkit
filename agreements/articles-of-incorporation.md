@@ -32,7 +32,7 @@ Votes in the corporation are earned only by work for the corporation, are held o
 
 On every matter put to stockholders, including electing and removing directors, all shares of Common Stock are counted as present and as voted for the choice with the most votes of the active workers. While there are no active workers, holders of Common Stock vote their own shares.
 
-Active workers who together hold the percentage of votes set in the bylaws may call a vote of the active workers on any action of the corporation, including a vote of confidence in the chief executive. The result binds the corporation and its board, but does not undo signed contracts.
+Active workers who together hold the percentage of votes set in the bylaws may call a vote of the active workers on any action of the corporation, including a vote of confidence that can remove the chief executive. The result binds the corporation and its board, but does not undo signed contracts.
 
 A change of control of the corporation, or a change to this Article, by merger or any other means, requires at least 60% of the votes cast by the active workers.
 
