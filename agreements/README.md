@@ -4,6 +4,8 @@
 
 **[team-agreement.md](team-agreement.md)** · one page, six clauses, adopt or strike each.
 
+**[articles-of-incorporation.md](articles-of-incorporation.md)** · the standard certificate of incorporation for a venture: votes earned by work, 60% for a change of control.
+
 **[side-letter.md](side-letter.md)** · what an investor signs with the unmodified [YC post-money SAFE](https://www.ycombinator.com/documents): founders pool, no vote, information, transfer to the community. Everything else is YC's.
 
 **[safe.md](safe.md)** · the earlier full form, from the 2021 Rolling SAFE; for reference, not in use.
