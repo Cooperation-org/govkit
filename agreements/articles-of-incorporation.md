@@ -28,7 +28,7 @@ Also to operate within the principles of Earned Ownership, in which all the team
 
 The corporation may issue [total] shares: [number] shares of Common Stock and [number] shares of Preferred Stock, each with a par value of $[amount].
 
-Preferred Stock has no vote, except where the law requires one. The board may issue Preferred Stock in series and set its other terms. The number of authorized shares of Preferred Stock may be increased or decreased (but not below the number of shares thereof then outstanding) by the stockholder vote this certificate requires, without a separate vote of the holders of the Preferred Stock, or any series thereof.
+Preferred Stock has no vote, except where the law requires one. The board may issue Preferred Stock in series and set its other terms. The number of authorized shares of Preferred Stock may be increased or decreased (but not below the number then outstanding) by the stockholder vote this certificate requires, without a separate vote of the holders of the Preferred Stock or of any series of it.
 
 ## Article 5. Votes of the workers
 
@@ -42,7 +42,7 @@ Active workers who together hold the percentage of votes set in the bylaws may c
 
 A change of control of the corporation, or a change to Article 4, this Article, or the bylaws, by merger or any other means, requires at least 60% of the votes cast by the active workers.
 
-The bylaws set who is an active worker, how votes are earned and counted, and how and when a vote is called and passed. A determination by the Secretary of the corporation of who is an active worker, and of the count of any vote under this Article, shall be conclusive and binding.
+The bylaws set who is an active worker, how votes are earned and counted, and how and when a vote is called and passed. A determination by the secretary of the corporation of who is an active worker, and of the count of any vote under this Article, is conclusive and binding.
 
 ## Article 6. Transparency
 
