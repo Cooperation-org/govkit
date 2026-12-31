@@ -1,10 +1,10 @@
 *Workers.VC standard form. The venture fills in the brackets.*
 
-# Certificate of Incorporation
+# State of Delaware<br>Certificate of Incorporation<br>A Public Benefit Corporation
 
 **[Name, ending in PBC or Inc.]**
 
-**A Public Benefit Corporation**
+The undersigned Incorporator, desiring to form a public benefit corporation pursuant to the General Corporation Law of the State of Delaware, hereby certifies as follows:
 
 ## Article 1. Name
 
@@ -58,8 +58,6 @@ Internal corporate claims may be brought only in the courts in the State of Dela
 
 The incorporator is [name, mailing address].
 
-Signed on [date] by the incorporator:
+By: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_, Incorporator
 
-\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_
-
-[Name], Incorporator
+Name: [Name]
