@@ -4,7 +4,7 @@
 
 **[team-agreement.md](team-agreement.md)** · one page, six clauses, adopt or strike each.
 
-**[certificate-of-incorporation.md](certificate-of-incorporation.md)** · the articles for any venture: founders hold all the votes and earn them by work; Opportunity to Object; vote of confidence. The bylaws set the working numbers.
+**[certificate-of-incorporation.md](certificate-of-incorporation.md)** · the articles for any venture: votes come only from work; Opportunity to Object, up to a vote of confidence in the chief executive; 60% for lasting changes. The bylaws set the working numbers.
 
 **[side-letter.md](side-letter.md)** · what an investor signs with the unmodified [YC post-money SAFE](https://www.ycombinator.com/documents): founders pool, no vote, information, transfer to the community. Everything else is YC's.
 
